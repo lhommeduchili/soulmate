@@ -27,6 +27,12 @@
 
 ## completed
 
+### phase 19: cyber-izakaya / ghost in the shell brand identity & optical contour system
+
+- [x] bundled offline CSP-compliant `Shojumaru` (Latin + Latin-Ext) and `Reggae One` CJK seal `.woff2` fonts (`src/renderer/src/assets/fonts/`).
+- [x] built magenta/black/green Ghost-in-the-Shell optical contour utilities and dark Chinese/Japanese restaurant menu & hanko seal motifs (`tailwind.config.js`, `src/renderer/src/assets/index.css`, and all renderer components) while preserving core palette tokens and 100% of existing functionality.
+- [x] replaced the legacy pixel-art mate icon with a bespoke Cyber-Izakaya **Waveform Ramen Bowl** emblem (`build/icon-raw.png`), generated cross-platform app icons (`build/icon.png`, `build/icon.icns`, multi-size `build/icon.ico`, tight-framed `src/renderer/src/assets/logo.png`) with macOS LaunchServices cache refresh, and wired app icons across `electron-builder.yml`, `src/main/index.ts`, and `src/renderer/index.html`.
+
 ### phase 18: security hardening & macos curl distribution (`v2.0.0`)
 
 - [x] centralized security utilities (`src/main/utils/security.ts`, 13 unit tests in `security.spec.ts`) covering SSRF host/URL validation, canonicalized symlink-safe directory containment, export filename sanitization, and Electron `safeStorage` encryption/decryption.

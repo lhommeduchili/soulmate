@@ -12,7 +12,7 @@ const EMPTY_METER = "░".repeat(ASCII_METER_LENGTH);
 const FILLED_METER = "█".repeat(ASCII_METER_LENGTH);
 
 export function Sidebar(): JSX.Element {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   // --- Footer Logic ---
   const [footerText, setFooterText] = useState("");
   const [phraseIndex, setPhraseIndex] = useState(0);
@@ -34,6 +34,11 @@ export function Sidebar(): JSX.Element {
     }, 500);
     return () => clearInterval(cursorInterval);
   }, []);
+
+  useEffect(() => {
+    setFooterText("");
+    setIsDeleting(false);
+  }, [locale]);
 
   useEffect(() => {
     let timer: NodeJS.Timeout;
@@ -58,7 +63,7 @@ export function Sidebar(): JSX.Element {
       isDeleting ? DELETING_SPEED : TYPING_SPEED,
     );
     return () => clearTimeout(timer);
-  }, [footerText, isDeleting, phraseIndex]);
+  }, [footerText, isDeleting, phraseIndex, locale]);
 
   const handleFooterClick = () => {
     window.open("https://buymeacoffee.com/lhommeduchili", "_blank");
@@ -252,7 +257,7 @@ export function Sidebar(): JSX.Element {
 
   return (
     <aside
-      className="w-72 bg-app-bg flex flex-col h-screen border-r border-app-border overflow-hidden relative shrink-0"
+      className="w-72 bg-app-bg flex flex-col h-screen border-r border-app-line shadow-[2px_0_0_0_#000000,3px_0_0_0_rgba(214,51,108,0.32),4px_0_0_0_rgba(101,214,133,0.28)] overflow-hidden relative shrink-0 z-20"
       aria-label={t("sidebar.main")}
     >
       {/* Live Region for Screen Reader Announcements */}
@@ -261,31 +266,56 @@ export function Sidebar(): JSX.Element {
       </div>
 
       {/* Seamless macOS Traffic Light Drag Header */}
-      <div className="app-drag pt-11 pb-4 px-4 border-b border-app-border shrink-0">
-        <div className="font-editorial italic text-2xl tracking-tight text-app-text-main flex items-center gap-2.5 lowercase">
-          <img
-            src={logo}
-            className="w-8 h-8 object-contain"
-            alt={t("sidebar.logoAlt")}
-          />
-          <span>soulmate</span>
+      <div className="app-drag pt-11 pb-3.5 px-4 border-b border-app-border shrink-0 relative">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 lowercase min-w-0">
+            <img
+              src={logo}
+              className="w-9 h-9 object-contain shrink-0"
+              alt={t("sidebar.logoAlt")}
+            />
+            <span className="contour-wordmark text-xl leading-none truncate">
+              soulmate
+            </span>
+          </div>
+          <span
+            aria-hidden="true"
+            className="contour-seal px-1.5 py-0.5 text-[10px] text-soul-cyan leading-none shrink-0"
+          >
+            魂侶
+          </span>
+        </div>
+        <div
+          aria-hidden="true"
+          className="mt-2.5 flex items-center justify-between gap-2"
+        >
+          <div className="cyber-slash-bar flex-1" />
+          <span className="text-[9px] font-mono tracking-[0.2em] text-app-text-dim uppercase shrink-0">
+            九龍 ✥ SEC-09
+          </span>
         </div>
       </div>
 
-      {/* Nocturne ASCII Download Queue */}
+      {/* Cyber-Izakaya ASCII Download Queue */}
       <div
         className="flex-1 px-4 pt-4 space-y-3 overflow-hidden flex flex-col"
         aria-label={t("sidebar.downloadQueueAria")}
       >
         <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.16em] shrink-0">
-          <h2 className="flex items-center gap-2 text-app-text-dim">
+          <h2 className="flex items-center gap-2 text-app-text-muted">
+            <span
+              aria-hidden="true"
+              className="px-1 py-0.5 text-[9px] font-cjk border border-soul-magenta/60 text-soul-red leading-none"
+            >
+              配給
+            </span>
             <span>{t("sidebar.queue")}</span>
           </h2>
           <button
             type="button"
             onClick={clearQueue}
             disabled={queue.length === 0}
-            className="text-app-text-dim hover:text-soul-crimson disabled:opacity-30 transition-colors p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
+            className="text-app-text-dim hover:text-soul-magenta disabled:opacity-30 transition-colors p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
             aria-label={t("sidebar.clearQueue")}
             title={t("sidebar.clearQueue")}
           >

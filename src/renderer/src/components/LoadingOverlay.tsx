@@ -11,6 +11,12 @@ export function LoadingOverlay({ text }: Props): JSX.Element {
       role="status"
       aria-live="polite"
     >
+      <div
+        aria-hidden="true"
+        className="contour-seal px-2.5 py-0.5 text-[11px] text-soul-cyan tracking-[0.25em] mb-4"
+      >
+        魂侶 ✥ 攻殻音響
+      </div>
       <div className="text-xl text-soul-green mb-2 lowercase tracking-tighter flex items-center">
         <style>{`
                     @keyframes blink-cursor {

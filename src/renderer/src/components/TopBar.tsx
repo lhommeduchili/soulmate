@@ -65,10 +65,10 @@ export function TopBar(): JSX.Element {
             aria-label={t("topBar.home")}
             aria-current={isHome ? "page" : undefined}
             data-testid="topbar-home-button"
-            className={`p-2 rounded-none border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green ${
+            className={`p-2 rounded-none border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green ${
               isHome
                 ? "border-app-border text-app-text-dim/30 cursor-default bg-app-bg/50"
-                : "border-app-border bg-app-bg/85 text-app-text-muted hover:text-app-bg hover:bg-app-text-main hover:border-app-text-main"
+                : "contour-card text-app-text-muted hover:text-app-text-main"
             }`}
             title={t("topBar.home")}
           >
@@ -116,7 +116,7 @@ export function TopBar(): JSX.Element {
                   search(searchTerm);
                 }
               }}
-              className="search-input block w-full pl-7 pr-20 py-2 border border-app-line rounded-none leading-5 bg-app-bg/90 text-app-text-main placeholder-app-text-dim/60 font-mono text-xs lowercase focus:outline-none focus:border-soul-green transition-colors disabled:opacity-50"
+              className="contour-input search-input block w-full pl-7 pr-20 py-2 border border-app-line rounded-none leading-5 bg-app-bg/95 text-app-text-main placeholder-app-text-dim/60 font-mono text-xs lowercase focus:outline-none shadow-[-1.5px_1.5px_0_#000,-2.5px_2.5px_0_rgba(214,51,108,0.45),1.5px_-1.5px_0_#000,2.5px_-2.5px_0_rgba(101,214,133,0.45)] transition-all disabled:opacity-50"
               placeholder={t("topBar.searchPlaceholder")}
             />
             {searchTerm && !isSearching && (
@@ -212,7 +212,7 @@ export function TopBar(): JSX.Element {
         </div>
 
         {/* Right Actions */}
-        <div className="pointer-events-auto mr-1 flex items-center gap-1 bg-app-bg/90 border border-app-border rounded-none p-1">
+        <div className="pointer-events-auto mr-1 flex items-center gap-1 bg-app-bg/95 border border-app-line rounded-none p-1 shadow-[-1.5px_1.5px_0_#000,-2.5px_2.5px_0_rgba(214,51,108,0.38),1.5px_-1.5px_0_#000,2.5px_-2.5px_0_rgba(101,214,133,0.38)]">
           {updateStatus &&
             (updateStatus.status === "downloaded" ||
               updateStatus.status === "available") && (

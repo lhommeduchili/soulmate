@@ -160,7 +160,7 @@ export function SettingsModal({ isOpen, onClose }: Props): JSX.Element | null {
         aria-modal="true"
         aria-labelledby="settings-title"
         data-testid="settings-modal"
-        className="bg-app-bg border border-app-line rounded-none p-6 w-full max-w-md max-h-[90vh] overflow-y-auto relative font-mono"
+        className="contour-panel bg-app-bg rounded-none p-6 w-full max-w-md max-h-[90vh] overflow-y-auto relative font-mono"
       >
         <button
           ref={closeButtonRef}
@@ -168,17 +168,28 @@ export function SettingsModal({ isOpen, onClose }: Props): JSX.Element | null {
           onClick={onClose}
           aria-label={t("settings.close")}
           data-testid="settings-close-button"
-          className="absolute top-4 right-4 text-app-text-dim hover:text-soul-crimson focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green rounded-none px-1.5 py-0.5 border border-transparent hover:border-soul-crimson/50 font-mono text-xs transition-colors"
+          className="absolute top-4 right-4 text-app-text-dim hover:text-soul-magenta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green rounded-none px-1.5 py-0.5 border border-transparent hover:border-soul-magenta/50 font-mono text-xs transition-colors"
         >
           x
         </button>
 
-        <h2
-          id="settings-title"
-          className="font-editorial italic text-2xl text-app-text-main mb-5 tracking-tight lowercase"
-        >
-          {t("settings.title")}
-        </h2>
+        <div className="mb-5">
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="contour-seal px-1.5 py-0.5 text-[11px] text-soul-cyan leading-none"
+            >
+              設定
+            </span>
+            <h2
+              id="settings-title"
+              className="contour-heading text-xl tracking-wider lowercase"
+            >
+              {t("settings.title")}
+            </h2>
+          </div>
+          <div aria-hidden="true" className="cyber-slash-bar w-28 mt-2" />
+        </div>
         <div className="space-y-6">
           {/* Download Directory */}
           <div className="space-y-2 flex flex-col items-center w-full">
@@ -428,7 +439,7 @@ export function SettingsModal({ isOpen, onClose }: Props): JSX.Element | null {
                   type="button"
                   onClick={loginSpotify}
                   data-testid="settings-spotify-connect"
-                  className="px-3 py-1.5 bg-app-text-main hover:bg-soul-green text-app-bg border border-app-text-main hover:border-soul-green rounded-none text-xs font-mono font-semibold lowercase transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
+                  className="contour-cta px-3 py-1.5 rounded-none text-xs font-mono font-semibold lowercase focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
                   aria-label={t("settings.spotifyConnect")}
                 >
                   {t("settings.spotifyConnect")}

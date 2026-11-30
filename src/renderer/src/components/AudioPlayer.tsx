@@ -60,7 +60,7 @@ export function AudioPlayer(): JSX.Element | null {
       data-testid="audio-preview-player"
       role="region"
       aria-label="Audio preview player"
-      className="fixed bottom-0 inset-x-0 z-40 bg-app-bg/95 backdrop-blur-sm border-t border-app-line px-4 py-2 font-mono text-xs flex flex-col sm:flex-row items-center justify-between gap-3 text-app-text-main"
+      className="fixed bottom-0 inset-x-0 z-40 bg-app-bg/95 backdrop-blur-sm border-t border-app-line shadow-[0_-2px_0_0_#000000,0_-3px_0_0_rgba(214,51,108,0.6),0_-4px_0_0_rgba(101,214,133,0.5)] px-4 py-2.5 font-mono text-xs flex flex-col sm:flex-row items-center justify-between gap-3 text-app-text-main"
     >
       {/* Live Region for Screen Reader Announcements */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">

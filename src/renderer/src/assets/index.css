@@ -2,12 +2,45 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: "Shojumaru";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("./fonts/shojumaru-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Shojumaru";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("./fonts/shojumaru-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Reggae One";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("./fonts/reggae-one-cjk.woff2") format("woff2");
+}
+
 :root {
   color-scheme: dark;
   --color-void: #000000;
   --color-carbon: #08080a;
   --color-oxblood: #36111d;
   --color-crimson: #8e3948;
+  --color-magenta: #d6336c;
   --color-rose: #c09a9f;
   --color-bone: #d7d0c3;
   --color-silver: #a9a19a;
@@ -20,8 +53,10 @@
     "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas,
     "Liberation Mono", monospace;
   --font-editorial:
-    "Fraunces", "Cormorant Garamond", "Iowan Old Style", Georgia,
-    "Times New Roman", serif;
+    "Shojumaru", "Reggae One", "Hiragino Mincho ProN", "Songti SC", "STHeiti",
+    serif;
+  --font-cjk:
+    "Reggae One", "Hiragino Mincho ProN", "Songti SC", "STHeiti", sans-serif;
 }
 
 body {
@@ -33,7 +68,7 @@ body {
 }
 
 ::selection {
-  background: var(--color-cyan);
+  background: var(--color-phosphor);
   color: var(--color-void);
 }
 
@@ -56,20 +91,198 @@ label,
   -webkit-app-region: no-drag;
 }
 
-/* Critical Nocturne Void & Oxblood/Cyan Background Substrate */
+/* Dark Cyber-Izakaya / Chinatown Lacquer & Section-9 Atmospheric Substrate */
 .nocturne-ground {
   background-color: #000000;
   background-image:
-    linear-gradient(145deg, rgba(123, 31, 48, 0.14), transparent 38%),
     radial-gradient(
-      circle at 75% 18%,
-      rgba(197, 215, 212, 0.06),
-      transparent 32rem
+      ellipse at 12% 6%,
+      rgba(214, 51, 108, 0.11),
+      rgba(54, 17, 29, 0.18) 26%,
+      transparent 52%
+    ),
+    radial-gradient(
+      circle at 86% 14%,
+      rgba(101, 214, 133, 0.08),
+      rgba(197, 215, 212, 0.04) 30%,
+      transparent 54%
+    ),
+    radial-gradient(
+      ellipse at 50% 100%,
+      rgba(142, 57, 72, 0.1),
+      transparent 48%
     ),
     linear-gradient(180deg, rgba(6, 6, 8, 0.96), rgba(0, 0, 0, 1));
 }
 
-/* Critical Nocturne / Transformer ASCII Progress Meter */
+/*
+ * Ghost in the Shell Reference 2 & 3 — Optical Magenta / Black / Green Contours
+ * Hollow pitch-black core + crisp bone stroke + hard-offset magenta & green registration
+ */
+.contour-wordmark {
+  font-family: var(--font-editorial);
+  font-style: normal;
+  font-weight: 400;
+  color: #000000;
+  -webkit-text-stroke: 2px var(--color-bone);
+  paint-order: stroke fill;
+  text-shadow:
+    -2.5px 0 0 var(--color-magenta),
+    2.5px 0 0 var(--color-phosphor),
+    0 2px 0 #000000;
+  letter-spacing: 0.06em;
+}
+
+.contour-hero {
+  font-family: var(--font-editorial);
+  font-style: normal;
+  font-weight: 400;
+  color: #000000;
+  -webkit-text-stroke: 2.4px var(--color-bone);
+  paint-order: stroke fill;
+  text-shadow:
+    -3.5px 1px 0 var(--color-magenta),
+    3.5px -1px 0 var(--color-phosphor),
+    0 3px 0 #000000;
+  letter-spacing: 0.05em;
+}
+
+.contour-heading {
+  font-family: var(--font-editorial);
+  font-style: normal;
+  font-weight: 400;
+  color: var(--color-bone);
+  text-shadow:
+    -1.5px 1px 0 #000000,
+    1.5px -1px 0 #000000,
+    -3px 2px 0 var(--color-magenta),
+    3px -1.5px 0 var(--color-phosphor);
+  letter-spacing: 0.05em;
+}
+
+.contour-kanji {
+  font-family: var(--font-cjk);
+  color: #000000;
+  -webkit-text-stroke: 1.8px var(--color-bone);
+  paint-order: stroke fill;
+  text-shadow:
+    -2px 0 0 var(--color-magenta),
+    2px 0 0 var(--color-phosphor);
+}
+
+/* Architectural Box Contours (Magenta / Black Moat / Green) */
+.contour-panel {
+  border: 1px solid rgba(215, 208, 195, 0.38);
+  box-shadow:
+    -3px -3px 0 0 #000000,
+    -4px -4px 0 0 rgba(214, 51, 108, 0.85),
+    3px 3px 0 0 #000000,
+    4px 4px 0 0 rgba(101, 214, 133, 0.85);
+}
+
+.contour-seal {
+  font-family: var(--font-cjk);
+  border: 1px solid var(--color-bone);
+  background-color: #000000;
+  box-shadow:
+    -1.5px 1.5px 0 0 #000000,
+    -2.5px 2.5px 0 0 var(--color-magenta),
+    1.5px -1.5px 0 0 #000000,
+    2.5px -2.5px 0 0 var(--color-phosphor);
+}
+
+.contour-card {
+  border: 1px solid rgba(215, 208, 195, 0.18);
+  background-color: rgba(5, 5, 7, 0.9);
+  box-shadow:
+    -1px 1px 0 0 #000000,
+    -2px 2px 0 0 rgba(214, 51, 108, 0.34),
+    1px -1px 0 0 #000000,
+    2px -2px 0 0 rgba(101, 214, 133, 0.34);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease,
+    transform 160ms ease;
+}
+
+.contour-card:hover,
+.contour-card:focus-visible {
+  border-color: var(--color-bone);
+  background-color: #09090d;
+  box-shadow:
+    -2px 2px 0 0 #000000,
+    -3.5px 3.5px 0 0 var(--color-magenta),
+    2px -2px 0 0 #000000,
+    3.5px -3.5px 0 0 var(--color-phosphor);
+}
+
+.contour-cta {
+  background-color: #000000;
+  color: var(--color-bone);
+  border: 1px solid var(--color-bone);
+  box-shadow:
+    -2px 2px 0 0 #000000,
+    -3px 3px 0 0 var(--color-magenta),
+    2px -2px 0 0 #000000,
+    3px -3px 0 0 var(--color-phosphor);
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.contour-cta:hover:not(:disabled) {
+  background-color: var(--color-bone);
+  color: #000000;
+  border-color: var(--color-bone);
+  box-shadow:
+    -2.5px 2.5px 0 0 #000000,
+    -4px 4px 0 0 var(--color-phosphor),
+    2.5px -2.5px 0 0 #000000,
+    4px -4px 0 0 var(--color-magenta);
+}
+
+.contour-input:focus,
+.contour-input:focus-within {
+  border-color: var(--color-bone);
+  box-shadow:
+    -2px 2px 0 0 #000000,
+    -3px 3px 0 0 var(--color-magenta),
+    2px -2px 0 0 #000000,
+    3px -3px 0 0 var(--color-phosphor);
+}
+
+/* Section-9 Cyber-Menu Diagonal Telemetry Rule */
+.cyber-slash-bar {
+  height: 4px;
+  background-image: repeating-linear-gradient(
+    -58deg,
+    rgba(214, 51, 108, 0.65) 0px,
+    rgba(214, 51, 108, 0.65) 2px,
+    transparent 2px,
+    transparent 6px,
+    rgba(101, 214, 133, 0.65) 6px,
+    rgba(101, 214, 133, 0.65) 8px,
+    transparent 8px,
+    transparent 12px
+  );
+}
+
+/* Dotted Restaurant Menu Leader Line */
+.menu-leader {
+  background-image: radial-gradient(
+    circle,
+    rgba(215, 208, 195, 0.3) 1px,
+    transparent 1px
+  );
+  background-size: 6px 2px;
+  background-repeat: repeat-x;
+  background-position: center;
+}
+
+/* ASCII Progress Meter with Magenta / Black / Green Edge Registration */
 .ascii-meter-text {
   position: relative;
   display: block;
@@ -89,7 +302,7 @@ label,
 }
 
 .ascii-meter-empty {
-  color: rgba(215, 208, 195, 0.22);
+  color: rgba(215, 208, 195, 0.2);
 }
 
 .ascii-meter-filled {
@@ -97,7 +310,10 @@ label,
   inset-block-start: 0;
   inset-inline-start: 0;
   overflow: hidden;
-  color: #65d685;
+  color: var(--color-phosphor);
+  text-shadow:
+    -1px 0 0 #000000,
+    -2px 0 0 rgba(214, 51, 108, 0.85);
 }
 
 /* Custom Scrollbar for WebKit */

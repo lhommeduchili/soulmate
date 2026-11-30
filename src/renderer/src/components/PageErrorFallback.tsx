@@ -50,19 +50,19 @@ export function PageErrorFallback({
 
   return (
     <div
-      className="flex flex-col items-center justify-center h-full min-h-[320px] w-full bg-app-bg nocturne-ground text-app-text-main p-6 font-mono border border-app-line rounded-none relative overflow-hidden"
+      className="contour-panel flex flex-col items-center justify-center h-full min-h-[320px] w-full bg-app-bg nocturne-ground text-app-text-main p-6 font-mono rounded-none relative overflow-hidden"
       role="alert"
       aria-live="assertive"
       data-testid="page-error-fallback"
     >
       {/* Matrix Subsystem Fault Badge */}
-      <div className="z-10 inline-flex items-center gap-2 px-3 py-1 rounded-none bg-soul-oxblood/60 border border-soul-crimson text-soul-red text-xs font-mono tracking-widest uppercase mb-3">
+      <div className="z-10 inline-flex items-center gap-2 px-3 py-1 rounded-none bg-soul-oxblood/60 border border-soul-crimson text-soul-red text-xs font-mono tracking-widest uppercase mb-3 shadow-[-2px_2px_0_#000,-3px_3px_0_rgba(214,51,108,0.6)]">
         <span className="w-2 h-2 rounded-none bg-soul-crimson animate-ping" />
         <span>{t("error.boundary.title")}</span>
       </div>
 
       {/* Subsystem Name Title */}
-      <h2 className="z-10 text-base md:text-lg font-bold text-soul-green mb-1 lowercase tracking-wide">
+      <h2 className="contour-heading z-10 text-base md:text-lg mb-1 lowercase tracking-wide">
         {t("error.boundary.pageTitle", { page })}
       </h2>
 
@@ -85,7 +85,7 @@ export function PageErrorFallback({
       <div className="z-10 flex flex-wrap items-center justify-center gap-3">
         <button
           onClick={handleRetry}
-          className="px-4 py-2 bg-app-text-main hover:bg-soul-green text-app-bg font-semibold rounded-none border border-app-text-main hover:border-soul-green text-xs lowercase tracking-wider transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
+          className="contour-cta px-4 py-2 font-semibold rounded-none text-xs lowercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
           aria-label={t("error.boundary.retryAria")}
           data-testid="error-retry-button"
         >

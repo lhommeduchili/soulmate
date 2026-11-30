@@ -253,7 +253,7 @@ export function PlaylistReview({
       aria-label={t("review.editor")}
     >
       {/* Header Toolbar */}
-      <header className="sticky top-0 z-20 bg-app-bg/95 border-b border-app-border px-6 py-4 flex flex-wrap justify-between items-center gap-4">
+      <header className="sticky top-0 z-20 bg-app-bg/95 border-b border-app-line shadow-[0_2px_0_0_#000000,0_3px_0_0_rgba(214,51,108,0.34),0_4px_0_0_rgba(101,214,133,0.28)] px-6 py-4 flex flex-wrap justify-between items-center gap-4">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
@@ -264,8 +264,14 @@ export function PlaylistReview({
             back
           </button>
           <span
+            aria-hidden="true"
+            className="contour-seal px-1.5 py-0.5 text-[10px] text-soul-cyan leading-none"
+          >
+            品目
+          </span>
+          <span
             data-testid="platform-badge"
-            className="px-2 py-0.5 rounded-none text-[10px] font-mono border uppercase tracking-wider font-semibold border-soul-green/50 bg-soul-green/5 text-soul-green"
+            className="px-2 py-0.5 rounded-none text-[10px] font-mono border uppercase tracking-wider font-semibold border-soul-green/60 bg-app-bg text-soul-green shadow-[-1.5px_1.5px_0_#000,-2.5px_2.5px_0_rgba(214,51,108,0.55)]"
           >
             [{playlistType.toUpperCase()}]
           </span>
@@ -345,7 +351,7 @@ export function PlaylistReview({
             onClick={downloadSelected}
             disabled={selected.size === 0}
             aria-label={t("review.downloadSelected", { count: selected.size })}
-            className="bg-app-text-main hover:bg-app-bg text-app-bg hover:text-app-text-main border border-app-text-main font-mono font-semibold py-1.5 px-5 rounded-none text-xs lowercase tracking-wider disabled:opacity-35 disabled:cursor-not-allowed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
+            className="contour-cta font-mono font-semibold py-1.5 px-5 rounded-none text-xs lowercase tracking-wider disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
           >
             {t("review.downloadSelectedButton")}
           </button>

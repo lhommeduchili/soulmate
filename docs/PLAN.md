@@ -165,3 +165,10 @@
 - [x] **sprint 4:** macOS one-line `curl` installer (`install.sh` with arch/Rosetta detection, `SHA256SUMS.txt` verification, `ditto` extraction, `/Applications` atomic install, and `xattr -cr` quarantine removal), CI strict lint/format enforcement (`ci.yml`), and automated release checksums + publication (`release.yml`).
 - [x] **sprint 5:** full documentation alignment (`README.md`, `SPECIFICATIONS.md`, `PLAN.md`, `TODO.md`, `HOW_DOES_IT_WORK.md`, `MANUAL_TESTING.md`), version bump to `v2.0.0`, and end-to-end verification.
 - **goal:** ship `v2.0.0` with defense-in-depth desktop security and frictionless one-command macOS installation.
+
+## phase 19: cyber-izakaya / ghost in the shell brand identity & optical contour system
+
+- [x] **sprint 1:** bundle offline CSP-safe Chinese-restaurant display font (`Shojumaru` Latin + Latin-Ext `.woff2`) and `Reggae One` CJK seal subset (`src/renderer/src/assets/fonts/`, `tailwind.config.js`, `src/renderer/src/assets/index.css`).
+- [x] **sprint 2:** implement Ghost-in-the-Shell magenta/black/green optical registration contours across typography, cards, modals, buttons, ASCII progress meters, and cyber-restaurant menu layouts (`PlaylistSelector.tsx`, `Sidebar.tsx`, `TopBar.tsx`, `PlaylistReview.tsx`, `AudioPlayer.tsx`, `SettingsModal.tsx`, `SetlistImportModal.tsx`, `PeerSelectionModal.tsx`, `LoginPage.tsx`, `LoginButton.tsx`, `LoadingOverlay.tsx`, `PageErrorFallback.tsx`).
+- [x] **sprint 3:** replace the legacy pixel-art mate icon with a bespoke Cyber-Izakaya **Waveform Ramen Bowl** brand emblem (`build/icon-raw.png`), upgrade `scripts/setup-mac-dev.ts` to render full-color RGBA into `build/icon.png`, `build/icon.icns`, multi-size `build/icon.ico`, and tight-framed `src/renderer/src/assets/logo.png` with macOS LaunchServices refresh & stale cache cleanup, and wire cross-platform app icons across `electron-builder.yml`, `src/main/index.ts`, and `src/renderer/index.html`.
+- **goal:** deliver a dark Chinese/Japanese cyber-restaurant meets Ghost in the Shell aesthetic using the core palette and magenta/black/green contours with zero functional changes.

@@ -16,7 +16,7 @@ optional environment variables:
 
 ```bash
 # pin a specific release version
-SOULMATE_VERSION=v2.0.0 curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | bash
+SOULMATE_VERSION=v2.1.0 curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | bash
 
 # install into a custom applications directory
 SOULMATE_INSTALL_DIR="$HOME/Applications" curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | bash
@@ -32,7 +32,7 @@ for manual installers (`.dmg`, `.zip`, windows `.exe`, linux `.AppImage`), see [
 - **audiophile verification & tagging:** binary flac/mp3 header inspection (bit depth, sample rate, bitrate), fft-based fake-lossless transcode detection, camelot key & bpm parsing, native flac vorbis comment & mp3 id3v2 tagging with embedded album art, replaygain 2.0 / ebu r128 loudness tags, and clean dj folder organization.
 - **dj software crate exports:** one-click export to `.m3u8` manifests, pioneer rekordbox xml, serato `.crate` subcrates, and native instruments traktor pro `.nml` collections, plus local library duplicate detection and an in-app audio preview player.
 - **bundled daemon & auto-updates:** automatically spawns and cleans up a loopback-bound `slskd` process on random ports with a generated 256-bit api key, and supports silent background updates via github releases.
-- **bilingual & accessible ui:** critical-nocturne terminal aesthetic with full `es-CL` (chile) and `en` localization, keyboard-navigable dialogs/cells, and isolated react error boundaries.
+- **bilingual & accessible ui:** cyber-izakaya / ghost-in-the-shell optical contour aesthetic with bundled offline display typography (`Shojumaru` & `Reggae One`), full `es-CL` (chile) and `en` localization, keyboard-navigable dialogs/cells, and isolated react error boundaries.
 
 ## security posture
 

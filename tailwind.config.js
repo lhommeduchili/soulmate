@@ -9,6 +9,7 @@ module.exports = {
       colors: {
         soul: {
           green: "#65d685",
+          magenta: "#d6336c",
           red: "#c09a9f",
           crimson: "#8e3948",
           oxblood: "#36111d",
@@ -55,12 +56,19 @@ module.exports = {
           "monospace",
         ],
         editorial: [
-          "Fraunces",
-          "Cormorant Garamond",
-          "Iowan Old Style",
-          "Georgia",
-          "Times New Roman",
+          "Shojumaru",
+          "Reggae One",
+          "Hiragino Mincho ProN",
+          "Songti SC",
+          "STHeiti",
           "serif",
+        ],
+        cjk: [
+          "Reggae One",
+          "Hiragino Mincho ProN",
+          "Songti SC",
+          "STHeiti",
+          "sans-serif",
         ],
       },
     },

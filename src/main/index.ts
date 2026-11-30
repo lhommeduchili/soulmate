@@ -77,10 +77,20 @@ export {
 app.name = "soulmate";
 app.setName("soulmate");
 
+function resolveAppIconPath(): string | undefined {
+  const candidates = [
+    join(__dirname, "../../build/icon.png"),
+    join(app.getAppPath(), "build/icon.png"),
+    join(process.resourcesPath, "icon.png"),
+  ];
+  return candidates.find((candidate) => existsSync(candidate));
+}
+
 function applyMacDockIcon(): void {
-  if (process.platform !== "darwin") return;
+  if (process.platform !== "darwin" || app.isPackaged) return;
   try {
-    const iconPath = join(__dirname, "../../build/icon.png");
+    const iconPath = resolveAppIconPath();
+    if (!iconPath) return;
     const dockIcon = nativeImage.createFromPath(iconPath);
     if (!dockIcon.isEmpty()) {
       app.dock.setIcon(dockIcon);
@@ -121,6 +131,8 @@ const queueService = new QueueService(
 const setlistsStore = new Map<string, Track[]>();
 
 function createWindow(): void {
+  const appIconPath = resolveAppIconPath();
+
   // Create the browser window.
   const mainWindow = new BrowserWindow({
     width: 1000,
@@ -131,6 +143,9 @@ function createWindow(): void {
     autoHideMenuBar: true,
     backgroundColor: "#000000",
     title: "soulmate",
+    ...(process.platform !== "darwin" && appIconPath
+      ? { icon: appIconPath }
+      : {}),
     ...(process.platform === "darwin"
       ? {
           titleBarStyle: "hiddenInset" as const,

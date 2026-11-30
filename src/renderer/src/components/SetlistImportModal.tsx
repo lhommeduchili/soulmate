@@ -198,21 +198,28 @@ export function SetlistImportModal({
         aria-labelledby="setlist-import-title"
         aria-describedby="setlist-import-subtitle"
         data-testid="setlist-import-modal"
-        className="relative w-full max-w-2xl bg-app-bg border border-app-line rounded-none flex flex-col max-h-[90vh] overflow-hidden font-mono"
+        className="contour-panel relative w-full max-w-2xl bg-app-bg rounded-none flex flex-col max-h-[90vh] overflow-hidden font-mono"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-app-border bg-app-surface">
           <div>
-            <h2
-              id="setlist-import-title"
-              className="font-editorial italic text-xl text-app-text-main flex items-center gap-2 tracking-tight lowercase"
-            >
-              <span className="w-1.5 h-1.5 rounded-none bg-soul-green animate-pulse" />
-              {t("setlist.importTitle")}
-            </h2>
+            <div className="flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="contour-seal px-1.5 py-0.5 text-[10px] text-soul-cyan leading-none"
+              >
+                品目
+              </span>
+              <h2
+                id="setlist-import-title"
+                className="contour-heading text-lg flex items-center gap-2 tracking-wider lowercase"
+              >
+                {t("setlist.importTitle")}
+              </h2>
+            </div>
             <p
               id="setlist-import-subtitle"
-              className="text-xs text-app-text-dim mt-0.5 lowercase"
+              className="text-xs text-app-text-dim mt-1 lowercase"
             >
               {t("setlist.importSubtitle")}
             </p>
@@ -414,7 +421,7 @@ export function SetlistImportModal({
                 type="submit"
                 disabled={detectedTracks.length === 0}
                 data-testid="setlist-submit-btn"
-                className="px-4 py-1.5 bg-app-text-main text-app-bg hover:bg-soul-green border border-app-text-main hover:border-soul-green disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-xs lowercase tracking-wider rounded-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
+                className="contour-cta px-4 py-1.5 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-xs lowercase tracking-wider rounded-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
               >
                 {t("setlist.importButton")}
               </button>

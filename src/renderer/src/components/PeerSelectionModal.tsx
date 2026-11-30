@@ -212,19 +212,26 @@ export function PeerSelectionModal({
         aria-labelledby="peer-modal-title"
         data-testid="peer-selection-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[85vh] flex flex-col bg-app-bg border border-app-line rounded-none font-mono text-xs overflow-hidden"
+        className="contour-panel w-full max-w-4xl max-h-[85vh] flex flex-col bg-app-bg rounded-none font-mono text-xs overflow-hidden"
       >
         {/* Modal Header */}
         <div className="flex items-start justify-between p-4 border-b border-app-border bg-app-surface">
           <div>
-            <h2
-              id="peer-modal-title"
-              className="text-sm font-semibold text-soul-green flex items-center gap-2 lowercase tracking-wider"
-            >
-              <span>[//]</span>
-              <span>{t("peerModal.title")}</span>
-            </h2>
-            <p className="text-[11px] text-app-text-dim mt-0.5 lowercase">
+            <div className="flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="contour-seal px-1.5 py-0.5 text-[10px] text-soul-cyan leading-none"
+              >
+                検索
+              </span>
+              <h2
+                id="peer-modal-title"
+                className="contour-heading text-base flex items-center gap-2 lowercase tracking-wider"
+              >
+                <span>{t("peerModal.title")}</span>
+              </h2>
+            </div>
+            <p className="text-[11px] text-app-text-dim mt-1 lowercase">
               {item.track.name} — {item.track.artists?.[0]?.name || "unknown"}
             </p>
           </div>

@@ -58,4 +58,35 @@ test.describe("Locale application", () => {
 
     await app.close();
   });
+
+  test("updates MatrixText welcome heading and persisted copy when English is active", async () => {
+    const firstRun = await launchApp();
+
+    await expect(firstRun.page.getByTestId("settings-trigger")).toBeVisible({
+      timeout: 15000,
+    });
+    await firstRun.page.getByTestId("settings-trigger").click();
+    await firstRun.page.getByTestId("language-select").selectOption("en");
+    await firstRun.page.getByTestId("settings-dismiss-button").click();
+
+    await expect(firstRun.page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(firstRun.page.locator("#welcome-workspace-title")).toHaveText(
+      "welcome to soulmate",
+      { timeout: 5000 },
+    );
+
+    await firstRun.app.close();
+
+    // Relaunch to verify async preference hydration updates MatrixText from default es-CL to en
+    const secondRun = await launchApp();
+    await expect(secondRun.page.locator("html")).toHaveAttribute("lang", "en", {
+      timeout: 15000,
+    });
+    await expect(secondRun.page.locator("#welcome-workspace-title")).toHaveText(
+      "welcome to soulmate",
+      { timeout: 5000 },
+    );
+
+    await secondRun.app.close();
+  });
 });

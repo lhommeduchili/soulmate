@@ -7,8 +7,8 @@ export function MatrixText({
   text: string;
   delay?: number;
 }): JSX.Element {
+  const finalText = text.toLowerCase();
   const [display, setDisplay] = useState("");
-  const [finalText] = useState(text.toLowerCase());
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789$#@%&";
 
   useEffect(() => {

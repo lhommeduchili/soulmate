@@ -22,7 +22,7 @@ export function LoginButton({ onClick }: Props): JSX.Element {
     <button
       onClick={onClick}
       aria-label={t("login.connectSpotify")}
-      className="group relative px-8 py-3.5 bg-app-text-main text-app-bg font-mono font-semibold lowercase tracking-widest rounded-none border border-app-text-main hover:bg-app-bg hover:text-app-text-main transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
+      className="contour-cta group relative px-8 py-3.5 font-mono font-semibold lowercase tracking-widest rounded-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
     >
       <span className="relative z-10 flex items-center gap-3">
         <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
