@@ -1,10 +1,16 @@
 import { join, relative, sep } from "path";
 import { mkdirSync, writeFileSync, existsSync } from "fs";
-import { shell } from "electron";
-import { Track } from "../../shared/types";
-import { sanitizeFilename, buildTargetFilePath } from "./MetadataService";
+import { ExportPlaylistResult, Track } from "../../shared/types";
+import {
+  buildTargetFilePath,
+  formatTrackArtists,
+  revealFileInFolderIfAllowed,
+  sanitizeFilename,
+} from "../utils/filePaths";
 import { LibraryService } from "./LibraryService";
 import log from "../utils/logger";
+
+export type { ExportPlaylistResult };
 
 export interface GenerateM3u8Options {
   tracks: Track[];
@@ -17,12 +23,6 @@ export interface ExportPlaylistOptions {
   tracks: Track[];
   downloadDir: string;
   reveal?: boolean;
-}
-
-export interface ExportPlaylistResult {
-  filePath: string;
-  success: boolean;
-  trackCount: number;
 }
 
 export class PlaylistExportService {
@@ -48,37 +48,18 @@ export class PlaylistExportService {
           ? Math.round(track.duration_ms / 1000)
           : -1;
 
-      const artist =
-        track.artists && track.artists.length > 0
-          ? track.artists.map((a) => a.name).join(", ")
-          : "Unknown Artist";
-
+      const artist = formatTrackArtists(track);
       const title = track.name || "Unknown Track";
 
-      // 1. Resolve audio file path
       let audioPath: string | null = null;
-
-      // Check if item already has targetPath or filePath
-      const possibleTrackWithPaths = track as Track & {
-        targetPath?: string;
-        filePath?: string;
-      };
-      if (
-        possibleTrackWithPaths.targetPath &&
-        existsSync(possibleTrackWithPaths.targetPath)
-      ) {
-        audioPath = possibleTrackWithPaths.targetPath;
-      } else if (
-        possibleTrackWithPaths.filePath &&
-        existsSync(possibleTrackWithPaths.filePath)
-      ) {
-        audioPath = possibleTrackWithPaths.filePath;
+      if (track.targetPath && existsSync(track.targetPath)) {
+        audioPath = track.targetPath;
+      } else if (track.filePath && existsSync(track.filePath)) {
+        audioPath = track.filePath;
       } else {
-        // Query library to see if it exists on disk
         audioPath = this.libraryService.findTrackInLibrary(track, downloadDir);
       }
 
-      // If not on disk, resolve the default DJ target path (FLAC preferred)
       if (!audioPath) {
         audioPath = buildTargetFilePath({
           downloadDir,
@@ -89,10 +70,7 @@ export class PlaylistExportService {
         });
       }
 
-      // 2. Compute relative path from playlistDir to audioPath
-      // Cross-platform standard: normalize backslashes to forward slashes '/'
       const relPath = relative(playlistDir, audioPath).split(sep).join("/");
-
       lines.push(`#EXTINF:${durationSec},${artist} - ${title}`);
       lines.push(relPath);
     }
@@ -122,22 +100,8 @@ export class PlaylistExportService {
     writeFileSync(filePath, content, "utf-8");
     log.info(`[PlaylistExportService] Exported playlist to: ${filePath}`);
 
-    const isTest =
-      process.env.NODE_ENV === "test" ||
-      Boolean(process.env.PLAYWRIGHT_TEST) ||
-      Boolean(process.env.TEST_USER_DATA_DIR);
-
-    if (reveal && !isTest) {
-      try {
-        if (existsSync(filePath)) {
-          shell.showItemInFolder(filePath);
-        }
-      } catch (err) {
-        log.warn(
-          `[PlaylistExportService] Failed to reveal manifest in folder: ${filePath}`,
-          err,
-        );
-      }
+    if (reveal) {
+      revealFileInFolderIfAllowed(filePath, "PlaylistExportService");
     }
 
     return {

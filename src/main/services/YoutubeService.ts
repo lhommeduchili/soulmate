@@ -1,6 +1,7 @@
 import { net } from "electron";
 import { Playlist, Track } from "../../shared/types";
 import log from "../utils/logger";
+import { isSafeRemoteUrl } from "../utils/security";
 
 interface YoutubeThumbnail {
   url?: string;
@@ -143,9 +144,10 @@ export class YoutubeService {
     { playlist: Playlist; tracks: Track[] }
   >();
 
-  constructor() {}
-
   private async fetchPage(url: string): Promise<string> {
+    if (!isSafeRemoteUrl(url)) {
+      throw new Error(`Rejected unsafe YouTube URL: ${url}`);
+    }
     const response = await net.fetch(url);
     if (!response.ok) {
       throw new Error(`Failed to fetch ${url}: ${response.statusText}`);
@@ -280,9 +282,9 @@ export class YoutubeService {
       }
 
       // If passed playlist ID or link, construct URL
-      let targetUrl = url;
-      if (!url.startsWith("http")) {
-        targetUrl = `https://www.youtube.com/playlist?list=${url}`;
+      let targetUrl = url.trim();
+      if (!targetUrl.startsWith("http")) {
+        targetUrl = `https://www.youtube.com/playlist?list=${encodeURIComponent(targetUrl)}`;
       }
 
       const html = await this.fetchPage(targetUrl);
@@ -401,7 +403,7 @@ export class YoutubeService {
       }
 
       // 3. Otherwise fetch as a playlist
-      const url = `https://www.youtube.com/playlist?list=${playlistId}`;
+      const url = `https://www.youtube.com/playlist?list=${encodeURIComponent(playlistId)}`;
       const html = await this.fetchPage(url);
       const data = this.extractYtData(html);
 

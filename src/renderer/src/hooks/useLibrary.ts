@@ -19,6 +19,13 @@ export function useLibrary() {
     setError(null);
   }, []);
 
+  const addPlaylist = useCallback((playlist: Playlist) => {
+    setAddedPlaylists((prev) => {
+      if (prev.find((p) => p.id === playlist.id)) return prev;
+      return [playlist, ...prev];
+    });
+  }, []);
+
   const search = useCallback(
     async (query: string) => {
       const trimmed = query.trim();
@@ -29,6 +36,18 @@ export function useLibrary() {
         return;
       }
 
+      const commitImportedPlaylist = (
+        playlist: Playlist | null | undefined,
+      ) => {
+        if (playlist && playlist.id) {
+          addPlaylist(playlist);
+          setSearchResults(null);
+          setSearchTermState("");
+        } else {
+          setError(t("error.playlistNotFound"));
+        }
+      };
+
       setIsSearching(true);
       try {
         // 1. Spotify URL / URI / Prefix
@@ -37,68 +56,32 @@ export function useLibrary() {
           trimmed.startsWith("spotify:") ||
           /^(album|track|playlist):[a-zA-Z0-9]+$/i.test(trimmed)
         ) {
-          const playlist = await window.api.spotify.getPlaylist(trimmed);
-          if (playlist && playlist.id) {
-            setAddedPlaylists((prev) => {
-              if (prev.find((p) => p.id === playlist.id)) return prev;
-              return [playlist, ...prev];
-            });
-            setSearchResults(null);
-            setSearchTermState("");
-          } else {
-            setError(t("error.playlistNotFound"));
-          }
+          commitImportedPlaylist(await window.api.spotify.getPlaylist(trimmed));
         }
         // 2. YouTube URL
         else if (
           trimmed.includes("youtube.com") ||
           trimmed.includes("youtu.be")
         ) {
-          const playlist = await window.api.youtube.getPlaylist(trimmed);
-          if (playlist && playlist.id) {
-            setAddedPlaylists((prev) => {
-              if (prev.find((p) => p.id === playlist.id)) return prev;
-              return [playlist, ...prev];
-            });
-            setSearchResults(null);
-            setSearchTermState("");
-          } else {
-            setError(t("error.playlistNotFound"));
-          }
+          commitImportedPlaylist(await window.api.youtube.getPlaylist(trimmed));
         }
         // 3. SoundCloud URL
         else if (
           trimmed.includes("soundcloud.com") ||
           trimmed.includes("on.soundcloud.com")
         ) {
-          const playlist = await window.api.soundcloud.getPlaylist(trimmed);
-          if (playlist && playlist.id) {
-            setAddedPlaylists((prev) => {
-              if (prev.find((p) => p.id === playlist.id)) return prev;
-              return [playlist, ...prev];
-            });
-            setSearchResults(null);
-            setSearchTermState("");
-          } else {
-            setError(t("error.playlistNotFound"));
-          }
+          commitImportedPlaylist(
+            await window.api.soundcloud.getPlaylist(trimmed),
+          );
         }
         // 4. Bandcamp URL
         else if (
           trimmed.includes("bandcamp.com") ||
           /^https?:\/\/[a-zA-Z0-9-.]+\/(album|track)\//i.test(trimmed)
         ) {
-          const playlist = await window.api.bandcamp.getPlaylist(trimmed);
-          if (playlist && playlist.id) {
-            setAddedPlaylists((prev) => {
-              if (prev.find((p) => p.id === playlist.id)) return prev;
-              return [playlist, ...prev];
-            });
-            setSearchResults(null);
-            setSearchTermState("");
-          } else {
-            setError(t("error.playlistNotFound"));
-          }
+          commitImportedPlaylist(
+            await window.api.bandcamp.getPlaylist(trimmed),
+          );
         }
         // 5. Other generic URLs that aren't Spotify, YouTube, SoundCloud, or Bandcamp
         else if (
@@ -107,14 +90,10 @@ export function useLibrary() {
         ) {
           setError(t("error.invalidUrl"));
         }
-        // 4. Regular keyword search
+        // 6. Regular keyword search
         else {
           const results = await window.api.spotify.search(trimmed);
-          if (results) {
-            setSearchResults(results);
-          } else {
-            setSearchResults([]);
-          }
+          setSearchResults(results || []);
         }
       } catch (err) {
         console.error("Search/Add failed:", err);
@@ -123,7 +102,7 @@ export function useLibrary() {
         setIsSearching(false);
       }
     },
-    [t],
+    [addPlaylist, t],
   );
 
   const clearAdded = useCallback(() => {
@@ -132,13 +111,6 @@ export function useLibrary() {
 
   const removeAdded = useCallback((playlistId: string) => {
     setAddedPlaylists((prev) => prev.filter((p) => p.id !== playlistId));
-  }, []);
-
-  const addPlaylist = useCallback((playlist: Playlist) => {
-    setAddedPlaylists((prev) => {
-      if (prev.find((p) => p.id === playlist.id)) return prev;
-      return [playlist, ...prev];
-    });
   }, []);
 
   return {

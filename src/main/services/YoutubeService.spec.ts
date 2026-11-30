@@ -23,14 +23,14 @@ function mockResponse(
   status: number,
   body: string | Record<string, unknown>,
   ok = status >= 200 && status < 300,
-) {
+): Response {
   return {
     ok,
     status,
     statusText: ok ? "OK" : "Error",
     text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
     json: async () => (typeof body === "string" ? JSON.parse(body) : body),
-  };
+  } as unknown as Response;
 }
 
 describe("YoutubeService", () => {
@@ -95,9 +95,7 @@ describe("YoutubeService", () => {
         thumbnail_url: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
       };
 
-      vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(200, mockOembed) as any,
-      );
+      vi.mocked(net.fetch).mockResolvedValueOnce(mockResponse(200, mockOembed));
 
       const videoUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
       const playlist = await service.getPlaylist(videoUrl);
@@ -130,9 +128,7 @@ describe("YoutubeService", () => {
         thumbnail_url: "https://i.ytimg.com/vi/FGBhQbmPwH8/hqdefault.jpg",
       };
 
-      vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(200, mockOembed) as any,
-      );
+      vi.mocked(net.fetch).mockResolvedValueOnce(mockResponse(200, mockOembed));
 
       const videoUrl = "https://youtu.be/FGBhQbmPwH8";
       const playlist = await service.getPlaylist(videoUrl);
@@ -147,6 +143,14 @@ describe("YoutubeService", () => {
       expect(tracks.length).toBe(1);
       expect(tracks[0].artists[0].name).toBe("Daft Punk");
       expect(tracks[0].name).toContain("One More Time");
+    });
+
+    it("blocks unsafe loopback/private playlist URLs against SSRF", async () => {
+      const result = await service.getPlaylist(
+        "http://127.0.0.1:8080/playlist?list=PL12345",
+      );
+      expect(result).toBeNull();
+      expect(net.fetch).not.toHaveBeenCalled();
     });
   });
 });

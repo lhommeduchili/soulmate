@@ -333,3 +333,23 @@ label,
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-phosphor);
 }
+
+/* Terminal Cursor & Native Search Input Overrides */
+@keyframes blink-cursor {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.blink-cursor {
+  animation: blink-cursor 1s step-end infinite;
+}
+
+.search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}

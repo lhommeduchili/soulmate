@@ -51,11 +51,14 @@ export function AudioPlayerProvider({
   const [announcement, setAnnouncement] = useState<string>("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const tRef = useRef(t);
+  tRef.current = t;
+  const initialVolumeRef = useRef(volume);
 
-  // Initialize audio element once
+  // Initialize audio element strictly once on mount
   useEffect(() => {
     const audio = new Audio();
-    audio.volume = volume;
+    audio.volume = initialVolumeRef.current;
 
     const handleTimeUpdate = () => {
       setCurrentTime(audio.currentTime);
@@ -72,7 +75,7 @@ export function AudioPlayerProvider({
     };
 
     const handleError = () => {
-      setAudioError(t("player.audioError"));
+      setAudioError(tRef.current("player.audioError"));
       setIsPlaying(false);
     };
 
@@ -90,7 +93,7 @@ export function AudioPlayerProvider({
       audio.removeEventListener("ended", handleEnded);
       audio.removeEventListener("error", handleError);
     };
-  }, [t]);
+  }, []);
 
   const playTrack = useCallback(
     (track: AudioTrackInfo) => {
@@ -117,7 +120,6 @@ export function AudioPlayerProvider({
         return;
       }
 
-      // New track
       setCurrentTrack(track);
       setAudioError(null);
       setCurrentTime(0);

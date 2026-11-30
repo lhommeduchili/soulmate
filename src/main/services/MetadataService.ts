@@ -1,4 +1,4 @@
-import { join, dirname, extname, basename } from "path";
+import { dirname, extname, basename } from "path";
 import {
   existsSync,
   mkdirSync,
@@ -13,6 +13,13 @@ import { Track } from "../../shared/types";
 import { AppError } from "../utils/AppError";
 import log from "../utils/logger";
 import { isSafeRemoteUrl } from "../utils/security";
+import {
+  buildTargetFilePath,
+  formatTrackArtists,
+  sanitizeFilename,
+} from "../utils/filePaths";
+
+export { buildTargetFilePath, sanitizeFilename };
 
 export interface ReplayGainValues {
   trackGain: string;
@@ -34,86 +41,6 @@ export interface AudioMetadata {
 export interface OrganizeAndTagResult {
   targetPath: string;
   tagged: boolean;
-}
-
-const RESERVED_WINDOWS_NAMES = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$/i;
-
-/**
- * Sanitizes a path segment (artist, album, filename) by eliminating filesystem-forbidden
- * characters (`/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|`) and control characters,
- * while preserving international and Unicode characters across macOS, Windows, and Linux.
- */
-export function sanitizeFilename(name: string): string {
-  if (!name || typeof name !== "string") return "Unknown";
-
-  let sanitized = name
-    .replace(/[/\\]/g, "-") // Convert slashes to dashes
-    .replace(/:/g, " - ") // Convert colons to spaced dashes
-    .replace(/[*?"<>|]/g, "") // Strip wildcards, quotes, pipes, angles
-    .replace(/[\x00-\x1f\x7f-\x9f]/g, "") // Strip control characters
-    .replace(/\s+/g, " ") // Normalize multiple spaces
-    .replace(/-{2,}/g, "-") // Collapse consecutive dashes
-    .trim();
-
-  // Remove leading and trailing dashes, dots, and spaces
-  sanitized = sanitized.replace(/^[-_\s.]+|[-_\s.]+$/g, "").trim();
-
-  if (!sanitized) return "Unknown";
-
-  // Neutralize Windows reserved device names (e.g. CON, AUX, NUL)
-  const reservedMatch = sanitized.match(RESERVED_WINDOWS_NAMES);
-  if (reservedMatch) {
-    const baseName = reservedMatch[1];
-    const ext = reservedMatch[2] || "";
-    sanitized = `_${baseName.toUpperCase()}_${ext}`;
-  }
-
-  return sanitized;
-}
-
-/**
- * Builds standard DJ directory and file path hierarchy:
- * If album is specified and not "Unknown":
- *   <DownloadDir>/<Artist>/<Album>/<TrackNumber> - <Title>.<ext>
- * Otherwise:
- *   <DownloadDir>/<Artist>/<Artist> - <Title>.<ext>
- */
-export function buildTargetFilePath(options: {
-  downloadDir: string;
-  track: Track;
-  extension: string;
-  trackNumber?: number | string;
-  year?: number | string;
-}): string {
-  const { downloadDir, track } = options;
-  const ext = options.extension.replace(/^\./, "").toLowerCase();
-
-  const primaryArtist =
-    track.artists && track.artists.length > 0
-      ? track.artists.map((a) => a.name).join(", ")
-      : "Unknown Artist";
-
-  const sanitizedArtist = sanitizeFilename(primaryArtist);
-  const sanitizedTitle = sanitizeFilename(track.name || "Unknown Track");
-  const albumName = track.album?.name?.trim();
-  const hasValidAlbum =
-    albumName && albumName.toLowerCase() !== "unknown" && albumName.length > 0;
-
-  const trackNum = options.trackNumber ?? track.track_number;
-  const trackNumPrefix =
-    trackNum !== undefined && trackNum !== null && trackNum !== ""
-      ? `${String(trackNum).padStart(2, "0")} - `
-      : "";
-
-  if (hasValidAlbum) {
-    const sanitizedAlbum = sanitizeFilename(albumName);
-    const fileName = `${trackNumPrefix}${sanitizedTitle}.${ext}`;
-    return join(downloadDir, sanitizedArtist, sanitizedAlbum, fileName);
-  }
-
-  // Without album, build <DownloadDir>/<Artist>/<Artist> - <Title>.<ext>
-  const fileName = `${sanitizedArtist} - ${sanitizedTitle}.${ext}`;
-  return join(downloadDir, sanitizedArtist, fileName);
 }
 
 /**
@@ -661,10 +588,7 @@ export class MetadataService {
       coverData = await this.fetchAlbumArt(coverUrl);
     }
 
-    const artistName =
-      track.artists && track.artists.length > 0
-        ? track.artists.map((a) => a.name).join(", ")
-        : "Unknown Artist";
+    const artistName = formatTrackArtists(track);
 
     const metadata: AudioMetadata = {
       title: track.name,

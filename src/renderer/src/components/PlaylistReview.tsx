@@ -1,10 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { LoadingOverlay } from "./LoadingOverlay";
 import { EditableCell } from "./EditableCell";
 import { Track, TrackLibraryStatus } from "../../../shared/types";
 import { useI18n } from "../context/I18nContext";
 import { useAudioPlayer } from "../context/AudioPlayerContext";
 import { useQueue } from "../hooks/useQueue";
+import { MessageKey } from "../i18n";
+import { formatCamelotBadge } from "../utils/formatBadges";
 
 interface Props {
   playlistId: string;
@@ -33,6 +35,17 @@ export function PlaylistReview({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const exportNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  useEffect(() => {
+    return () => {
+      if (exportNoticeTimerRef.current) {
+        clearTimeout(exportNoticeTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setLoading(true);
@@ -101,12 +114,14 @@ export function PlaylistReview({
     }
   };
 
+  const resolvePlaylistExportName = (): string =>
+    tracks[0]?.album?.name && tracks[0].album.name !== "Unknown"
+      ? tracks[0].album.name
+      : "Soulmate Playlist";
+
   const downloadSelected = () => {
     const toDownload = tracks.filter((t) => selected.has(t.id));
-    const playlistName =
-      tracks[0]?.album?.name && tracks[0].album.name !== "Unknown"
-        ? tracks[0].album.name
-        : "Soulmate Playlist";
+    const playlistName = resolvePlaylistExportName();
 
     window.api.queue
       .start({ tracks: toDownload, playlistName })
@@ -123,97 +138,65 @@ export function PlaylistReview({
     });
   };
 
-  const handleExportPlaylist = async () => {
+  const runExport = async (
+    exporter: (payload: {
+      playlistName: string;
+      tracks: Track[];
+      reveal: boolean;
+    }) => Promise<{ success: boolean }>,
+    successKey: MessageKey,
+    errorKey: MessageKey,
+  ) => {
     try {
-      const playlistName =
-        tracks[0]?.album?.name && tracks[0].album.name !== "Unknown"
-          ? tracks[0].album.name
-          : "Soulmate Playlist";
-
-      const res = await window.api.queue.exportPlaylist({
-        playlistName,
+      const res = await exporter({
+        playlistName: resolvePlaylistExportName(),
         tracks,
         reveal: false,
       });
 
       if (res.success) {
-        setExportNotice(t("review.exportSuccess"));
-        setTimeout(() => setExportNotice(null), 4000);
+        setExportNotice(t(successKey));
+        if (exportNoticeTimerRef.current) {
+          clearTimeout(exportNoticeTimerRef.current);
+        }
+        exportNoticeTimerRef.current = setTimeout(
+          () => setExportNotice(null),
+          4000,
+        );
       }
     } catch (err) {
-      console.error("[PlaylistReview] Export playlist failed:", err);
-      setError(t("review.exportError"));
+      console.error("[PlaylistReview] Export failed:", err);
+      setError(t(errorKey));
     }
   };
 
-  const handleExportRekordbox = async () => {
-    try {
-      const playlistName =
-        tracks[0]?.album?.name && tracks[0].album.name !== "Unknown"
-          ? tracks[0].album.name
-          : "Soulmate Playlist";
+  const handleExportPlaylist = () =>
+    runExport(
+      window.api.queue.exportPlaylist,
+      "review.exportSuccess",
+      "review.exportError",
+    );
 
-      const res = await window.api.crate.exportRekordbox({
-        playlistName,
-        tracks,
-        reveal: false,
-      });
+  const handleExportRekordbox = () =>
+    runExport(
+      window.api.crate.exportRekordbox,
+      "review.exportRekordboxSuccess",
+      "review.exportRekordboxError",
+    );
 
-      if (res.success) {
-        setExportNotice(t("review.exportRekordboxSuccess"));
-        setTimeout(() => setExportNotice(null), 4000);
-      }
-    } catch (err) {
-      console.error("[PlaylistReview] Export Rekordbox XML failed:", err);
-      setError(t("review.exportRekordboxError"));
-    }
-  };
+  const handleExportSerato = () =>
+    runExport(
+      window.api.crate.exportSerato,
+      "review.exportSeratoSuccess",
+      "review.exportSeratoError",
+    );
 
-  const handleExportSerato = async () => {
-    try {
-      const playlistName =
-        tracks[0]?.album?.name && tracks[0].album.name !== "Unknown"
-          ? tracks[0].album.name
-          : "Soulmate Playlist";
-
-      const res = await window.api.crate.exportSerato({
-        playlistName,
-        tracks,
-        reveal: false,
-      });
-
-      if (res.success) {
-        setExportNotice(t("review.exportSeratoSuccess"));
-        setTimeout(() => setExportNotice(null), 4000);
-      }
-    } catch (err) {
-      console.error("[PlaylistReview] Export Serato Crate failed:", err);
-      setError(t("review.exportSeratoError"));
-    }
-  };
-
-  const handleExportTraktor = async () => {
-    try {
-      const playlistName =
-        tracks[0]?.album?.name && tracks[0].album.name !== "Unknown"
-          ? tracks[0].album.name
-          : "Soulmate Playlist";
-
-      const res = await window.api.crate.exportTraktor({
-        playlistName,
-        tracks,
-        reveal: false,
-      });
-
-      if (res.success) {
-        setExportNotice(t("review.exportTraktorSuccess"));
-        setTimeout(() => setExportNotice(null), 4000);
-      }
-    } catch (err) {
-      console.error("[PlaylistReview] Export Traktor NML failed:", err);
-      setError(t("review.exportTraktorError"));
-    }
-  };
+  const handleExportTraktor = () =>
+    runExport(
+      window.api.crate.exportTraktor,
+      "review.exportTraktorSuccess",
+      "review.exportTraktorError",
+    );
 
   const handleUpdateTrack = (
     id: string,
@@ -536,11 +519,7 @@ export function PlaylistReview({
                                 bpm: formatInfo.bpm || "Unknown",
                               })}
                             >
-                              {formatInfo.camelotKey && formatInfo.bpm
-                                ? `[${formatInfo.camelotKey} / ${formatInfo.bpm} BPM]`
-                                : formatInfo.camelotKey
-                                  ? `[${formatInfo.camelotKey}]`
-                                  : `[${formatInfo.bpm} BPM]`}
+                              {formatCamelotBadge(formatInfo)}
                             </span>
                           );
                         })()}

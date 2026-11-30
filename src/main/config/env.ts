@@ -11,3 +11,15 @@ export function getMainEnv(key: string): string {
 
   return "";
 }
+
+/**
+ * Returns true when running inside automated Vitest or Playwright test suites.
+ */
+export function isTestEnvironment(): boolean {
+  return (
+    process.env.NODE_ENV === "test" ||
+    Boolean(process.env.PLAYWRIGHT_TEST) ||
+    Boolean(process.env.TEST_USER_DATA_DIR) ||
+    process.env.VITEST !== undefined
+  );
+}

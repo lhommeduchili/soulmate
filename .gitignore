@@ -4,6 +4,8 @@ node_modules
 # build output
 dist
 out
+coverage
+*.tsbuildinfo
 
 # platform binaries (downloaded via npm run binaries:download)
 resources/darwin-arm64
@@ -26,5 +28,9 @@ Thumbs.db
 test-results
 playwright-report
 
-# logs
+# logs & ad-hoc dumps
 *.log
+*_log.txt
+debug_*.txt
+debug_*.json
+test_output.txt

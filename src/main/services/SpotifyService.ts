@@ -5,7 +5,7 @@ import { URL } from "url";
 import { Playlist, Track } from "../../shared/types";
 import log from "../utils/logger";
 import { PreferencesService } from "./PreferencesService";
-import { getMainEnv } from "../config/env";
+import { getMainEnv, isTestEnvironment } from "../config/env";
 import {
   parseEmbedHtml,
   parseOpenPageHtml,
@@ -135,7 +135,8 @@ export class SpotifyService {
       this.authWindow = new BrowserWindow({
         width: 800,
         height: 600,
-        show: true,
+        show: !isTestEnvironment(),
+        paintWhenInitiallyHidden: true,
         webPreferences: {
           sandbox: true,
           nodeIntegration: false,
@@ -181,7 +182,7 @@ export class SpotifyService {
 
   async handleCallback(url: string): Promise<boolean> {
     if (this.isProcessingCallback) {
-      console.log(
+      log.info(
         "[SpotifyService] Callback already being processed, ignoring duplicate",
       );
       return true;

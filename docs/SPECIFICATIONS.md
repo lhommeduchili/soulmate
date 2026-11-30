@@ -53,10 +53,10 @@ develop "soulmate" from scratch—a high-quality, zero-configuration desktop app
 
 ### controller (main process)
 
-- **ipc handlers:** main orchestration. frontend sends ipc messages (e.g., `preferences:get`, `preferences:set`, `download.start`), main calls services. input payloads must be validated/sanitized using `zod` schemas.
+- **ipc handlers:** modular MVC controllers in `src/main/ipc/` (`ingestionHandlers.ts`, `queueHandlers.ts`, `systemHandlers.ts`, `index.ts`) registered by `src/main/index.ts` and typed end-to-end against `SoulmateApi` (`src/shared/api.ts`). frontend sends ipc messages (e.g., `preferences:get`, `preferences:set`, `queue:start`), main validates every input payload using `zod` schemas (`src/shared/schemas.ts`, `src/shared/preferences.ts`) and delegates to services.
   - `preferences:get`: returns validated `AppPreferences`.
   - `preferences:set`: validates payload against `PartialUserPreferencesSchema` and persists updates.
-  - `queue:open-folder`: reveals completed audio file in the host operating system's file manager via `shell.showItemInFolder` with download directory fallback.
+  - `queue:open-folder`: reveals completed audio file in the host operating system's file manager via `shell.showItemInFolder` with download directory containment and fallback.
 
 ### security
 
@@ -471,3 +471,25 @@ To overcome Spotify's 5-user Developer Mode quota limitation and deliver true ze
   - Replaced the legacy pixel-art mate icon with a bespoke Cyber-Izakaya **Waveform Ramen Bowl ("Donburi")** emblem (`build/icon-raw.png`) featuring a _raimon_ thunder-key bowl, diagonal chopsticks lifting soundwave-shaped wavy noodles, a vinyl-spiral _narutomaki_, and twin steam wisps rendered with hollow `#000000` cores, crisp `#d7d0c3` bone strokes, and `#d6336c` magenta / `#65d685` green optical registration contours.
   - Updated `scripts/setup-mac-dev.ts` to sample full-color RGBA directly from `build/icon-raw.png` into the 1024×1024 macOS Apple HIG squircle (`build/icon.png`, `build/icon.icns`), a multi-resolution Windows PNG-in-ICO container (`build/icon.ico`: 16/32/48/64/128/256px), and a tight-framed 512×512 2×2-supersampled renderer emblem (`src/renderer/src/assets/logo.png`), while clearing stale `dist/.icon-icns` caches and bumping/re-registering `Electron.app` with macOS LaunchServices.
   - Wired `mac.icon` (`build/icon.icns`), `win.icon` (`build/icon.ico`), and `linux.icon` (`build/icon.png`) in `electron-builder.yml`, runtime `BrowserWindow` / dev macOS Dock icon resolution in `src/main/index.ts`, and `<link rel="icon">` in `src/renderer/index.html`.
+
+## 25. Architectural Audit, Strict Type-Safety & Codebase Hardening (Phase 20 — `v2.1.1`)
+
+- **Repository Hygiene, Build Hardening & Dependency Pruning:**
+  - Removed obsolete CommonJS prototype scripts, root debug dumps, and unused npm dependencies (`@electron-toolkit/preload`, `@microsoft/signalr`, `ws`, `yt-search`, `@types/yt-search`, `ts-node` — pruning 84 transitive packages).
+  - Relocated parser HTML test fixtures into `src/main/utils/__fixtures__/playlist_dump.html`.
+  - Hardened `scripts/afterSign.js` (zero external `dotenv` runtime dependency) and `scripts/download-binaries.ts` (argument-array `execFileSync`, native `fs.chmodSync`, platform-guarded `codesign`).
+- **Compiler & Linter Strictness (`tsconfig*.json`, `eslint.config.mjs`):**
+  - Enforced `strict: true`, `noImplicitAny: true`, `noUnusedLocals: true`, `noUnusedParameters: true`, `noImplicitReturns: true`, and `noFallthroughCasesInSwitch: true` across `tsconfig.node.json`, `tsconfig.web.json`, and `tsconfig.json` (including `tests/**/*` via `npm run typecheck:tests`).
+  - Upgraded `eslint.config.mjs` to enforce `@typescript-eslint/no-explicit-any: "error"`, `@typescript-eslint/no-unused-vars: "error"`, and `@typescript-eslint/ban-ts-comment` across all source, build script, unit test, and Playwright E2E files.
+- **Single-Source Shared Contracts & Complete Zod Validation (`src/shared/`):**
+  - Established `src/shared/api.ts` (`SoulmateApi`) as the single source of truth imported by `src/preload/index.ts`, `src/preload/index.d.ts`, and `src/renderer/src/env.d.ts`.
+  - Completed `src/shared/schemas.ts` (`StartQueuePayloadSchema`, `OptionalFilePathSchema`, `UpdateStateSchema`, `UpdateStatusSchema`, and `is_soundcloud` / `is_bandcamp` preservation on `TrackSchema`) so every IPC boundary validates inputs without silently stripping domain properties.
+- **Main Process MVC Decomposition, Clean Layering & Resource Safety (`src/main/`):**
+  - Split monolithic `src/main/index.ts` into domain IPC controllers under `src/main/ipc/` (`ingestionHandlers.ts`, `queueHandlers.ts`, `systemHandlers.ts`, `index.ts`) and decoupled single-instance / `soulmate://` deep-link registration from `createWindow()` so macOS window recreation never duplicates app listeners.
+  - Extracted pure path utilities (`src/main/utils/filePaths.ts`) and environment detection (`src/main/config/env.ts`) to eliminate reverse utility-to-service imports.
+  - Fixed `AudioInspection.inspectAudioBuffer` so hinted `.flac`/`.mp3` buffers still extract Vorbis/ID3v2 `camelotKey` and `bpm` tags, wrapped `SlskdClient` `better-sqlite3` handles in `try/finally`, made `QueueService` polling non-reentrant with `unref()` and shutdown-safe `stop()` halting in-flight dispatch cascades, guarded `MatchMaker.calculateRelevance` against empty artist arrays, and added `isSafeRemoteUrl` SSRF checks to `YoutubeService.fetchPage`.
+  - Consolidated duplicated scraping logic in `spotifyParser.ts` and export orchestration across `QueueService.ts`, `LibraryService.ts`, `PlaylistExportService.ts`, and `CrateExportService.ts`.
+- **Renderer Accessibility Hooks, Audio Element Stability & Zero-Regression UI (`src/renderer/`):**
+  - Extracted shared WCAG 2.1 AA modal focus-trap hook (`src/renderer/src/hooks/useModalFocusTrap.ts`) and shared audiophile/Camelot badge formatters (`src/renderer/src/utils/formatBadges.ts`).
+  - Stabilized `AudioPlayerContext.tsx` so locale changes never tear down or recreate the active `HTMLAudioElement`.
+  - Deduplicated multi-platform URL import routing in `useLibrary.ts` and playlist/crate export handlers in `PlaylistReview.tsx`, and moved inline `<style>` rules into `src/renderer/src/assets/index.css` while preserving 100% of UX/UI visuals, `es-CL`/`en` localization, accessibility contracts, and `data-testid` selectors.

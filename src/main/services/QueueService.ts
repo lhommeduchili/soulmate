@@ -6,7 +6,8 @@ import { Track, DownloadItem, SlskdFile } from "../../shared/types";
 import { MatchMaker } from "./MatchMaker";
 import log from "../utils/logger";
 import { PreferencesService } from "./PreferencesService";
-import { MetadataService, buildTargetFilePath } from "./MetadataService";
+import { MetadataService } from "./MetadataService";
+import { buildTargetFilePath } from "../utils/filePaths";
 import { LibraryService } from "./LibraryService";
 import {
   PlaylistExportService,
@@ -15,7 +16,6 @@ import {
 import { CrateExportService, ExportCrateResult } from "./CrateExportService";
 import { QueuePersistence } from "./QueuePersistence";
 import { cleanTrackText } from "../utils/spotifyParser";
-
 import {
   formatSpeed,
   formatTransferProgress,
@@ -32,15 +32,70 @@ export function formatPriorityToExtensions(
 ): string[] {
   if (Array.isArray(priority)) return priority;
   switch (priority) {
-    case "flac":
-      return [...DEFAULT_FORMAT_PRIORITY];
     case "320kbps":
       return ["mp3", "aiff", "wav", "flac"];
+    case "flac":
     case "any":
-      return [...DEFAULT_FORMAT_PRIORITY];
     default:
       return [...DEFAULT_FORMAT_PRIORITY];
   }
+}
+
+interface SlskdRawFile {
+  Filename?: string;
+  filename?: string;
+  BitRate?: number;
+  bitRate?: number;
+  Size?: number;
+  size?: number;
+  [key: string]: unknown;
+}
+
+interface SlskdRawResponse {
+  files?: SlskdRawFile[];
+  Files?: SlskdRawFile[];
+  Username?: string;
+  username?: string;
+  UploadSpeed?: number;
+  uploadSpeed?: number;
+  HasFreeUploadSlot?: boolean;
+  hasFreeSlots?: boolean;
+  QueueLength?: number;
+  queueLength?: number;
+}
+
+interface SlskdRemoteTransferFile {
+  filename?: string;
+  Filename?: string;
+  id?: string;
+  Id?: string;
+  state?: string;
+  State?: string;
+  bytesTransferred?: number;
+  BytesTransferred?: number;
+  size?: number;
+  Size?: number;
+  averageSpeed?: number;
+  AverageSpeed?: number;
+  speed?: number;
+  Speed?: number;
+  [key: string]: unknown;
+}
+
+function extractTransferId(response: unknown): string | undefined {
+  if (Array.isArray(response) && response.length > 0) {
+    const first = response[0] as { id?: string; Id?: string } | undefined;
+    return first?.id || first?.Id;
+  }
+  if (response && typeof response === "object") {
+    const obj = response as {
+      id?: string;
+      Id?: string;
+      enqueued?: Array<{ id?: string; Id?: string }>;
+    };
+    return obj.id || obj.Id || obj.enqueued?.[0]?.id || obj.enqueued?.[0]?.Id;
+  }
+  return undefined;
 }
 
 export class QueueService {
@@ -66,6 +121,9 @@ export class QueueService {
   private lastSearchResults: Map<string, SlskdFile[]> = new Map();
   private customFormatPriority: string[] | null = null;
   private stalledTimeoutMs: number = 30_000;
+  private monitorTimer: ReturnType<typeof setInterval> | null = null;
+  private isMonitoring: boolean = false;
+  private isStopped: boolean = false;
 
   constructor(
     slskdClient: SlskdClient,
@@ -88,7 +146,6 @@ export class QueueService {
     this.queuePersistence = queuePersistence;
     this.crateExportService = crateExportService;
 
-    // Restore persisted queue state (recovering interrupted active transfers to paused)
     const persistedItems = this.queuePersistence.loadQueue();
     for (const item of persistedItems) {
       this.queue.set(item.id, item);
@@ -100,17 +157,49 @@ export class QueueService {
       this.persistQueue();
     }
 
-    // Load priority from store if exists
     const storedPriority = this.preferencesService.getFormatPriority();
     this.matchMaker = new MatchMaker(
       formatPriorityToExtensions(storedPriority),
     );
 
-    // Start monitoring loop
-    setInterval(() => this.monitorQueue(), 2000);
+    this.monitorTimer = setInterval(() => {
+      void this.monitorQueue();
+    }, 2000);
+    this.monitorTimer.unref?.();
   }
 
-  setFormatPriority(formats: string[]) {
+  stop(): void {
+    this.isStopped = true;
+    if (this.monitorTimer) {
+      clearInterval(this.monitorTimer);
+      this.monitorTimer = null;
+    }
+  }
+
+  private getDownloadDir(): string {
+    return (
+      this.preferencesService.getDownloadPath?.() ||
+      this.preferencesService.getDefaultDownloadPath?.() ||
+      ""
+    );
+  }
+
+  private async cancelRemoteTransfer(
+    item: DownloadItem,
+    context: string,
+  ): Promise<void> {
+    if (!item.username || !item.transferId) return;
+    try {
+      await this.slskdClient.cancelDownload(item.username, item.transferId);
+    } catch (err) {
+      log.debug(
+        `[QueueService] Failed to cancel remote download (${context}):`,
+        err,
+      );
+    }
+  }
+
+  setFormatPriority(formats: string[]): void {
     this.customFormatPriority = [...formats];
     this.matchMaker.updateFormatPriority(formats);
     log.info("[QueueService] Format priority updated:", formats);
@@ -128,11 +217,11 @@ export class QueueService {
     return Array.from(this.queue.values());
   }
 
-  setStalledTimeoutMs(ms: number) {
+  setStalledTimeoutMs(ms: number): void {
     this.stalledTimeoutMs = ms;
   }
 
-  async processPlaylist(tracks: Track[], playlistName?: string) {
+  async processPlaylist(tracks: Track[], playlistName?: string): Promise<void> {
     log.info(
       `[QueueService] Processing playlist with ${tracks.length} tracks (playlist: ${playlistName || "unnamed"})`,
     );
@@ -141,13 +230,12 @@ export class QueueService {
       this.addToQueue(track, playlistName);
     }
 
-    // Start processing background job
-    this.processQueue();
+    void this.processQueue();
     this.checkAndExportCompletedPlaylists();
   }
 
-  private addToQueue(track: Track, playlistName?: string) {
-    if (this.queue.has(track.id)) return; // Already in queue
+  private addToQueue(track: Track, playlistName?: string): void {
+    if (this.queue.has(track.id)) return;
 
     const sanitizedTrack: Track = {
       ...track,
@@ -164,12 +252,7 @@ export class QueueService {
         : { name: "Unknown" },
     };
 
-    const downloadDir =
-      this.preferencesService.getDownloadPath?.() ||
-      this.preferencesService.getDefaultDownloadPath?.() ||
-      "";
-
-    // Duplicate detection: check if track is already in local library
+    const downloadDir = this.getDownloadDir();
     const inLibrary = this.libraryService.isTrackInLibrary(
       sanitizedTrack,
       downloadDir,
@@ -216,13 +299,9 @@ export class QueueService {
     );
 
     if (isAllFinished && completedItems.length > 0) {
-      const downloadDir =
-        this.preferencesService.getDownloadPath?.() ||
-        this.preferencesService.getDefaultDownloadPath?.() ||
-        "";
-
-      // Group completed items by playlistName
+      const downloadDir = this.getDownloadDir();
       const playlistsMap = new Map<string, Track[]>();
+
       for (const item of completedItems) {
         const name = item.playlistName || "Soulmate Playlist";
         const group = playlistsMap.get(name) || [];
@@ -252,22 +331,36 @@ export class QueueService {
     }
   }
 
+  private resolveExportTracks(options: {
+    playlistName?: string;
+    tracks?: Track[];
+    filterByPlaylistName?: boolean;
+  }): Track[] {
+    if (options.tracks && options.tracks.length > 0) {
+      return options.tracks;
+    }
+    return Array.from(this.queue.values())
+      .filter(
+        (item) =>
+          item.status === "completed" &&
+          (!options.filterByPlaylistName ||
+            !options.playlistName ||
+            item.playlistName === options.playlistName),
+      )
+      .map((item) => item.track);
+  }
+
   exportPlaylist(options: {
     playlistName: string;
     tracks?: Track[];
     reveal?: boolean;
   }): ExportPlaylistResult {
-    const downloadDir =
-      this.preferencesService.getDownloadPath?.() ||
-      this.preferencesService.getDefaultDownloadPath?.() ||
-      "";
-
-    let tracks = options.tracks;
-    if (!tracks || tracks.length === 0) {
-      tracks = Array.from(this.queue.values())
-        .filter((item) => item.status === "completed")
-        .map((item) => item.track);
-    }
+    const downloadDir = this.getDownloadDir();
+    const tracks = this.resolveExportTracks({
+      playlistName: options.playlistName,
+      tracks: options.tracks,
+      filterByPlaylistName: false,
+    });
 
     const result = this.playlistExportService.exportPlaylist({
       playlistName: options.playlistName,
@@ -289,27 +382,14 @@ export class QueueService {
     reveal?: boolean;
     fileName?: string;
   }): ExportCrateResult {
-    const downloadDir =
-      this.preferencesService.getDownloadPath?.() ||
-      this.preferencesService.getDefaultDownloadPath?.() ||
-      "";
-
-    let tracks = options.tracks;
-    if (!tracks || tracks.length === 0) {
-      tracks = Array.from(this.queue.values())
-        .filter(
-          (item) =>
-            item.status === "completed" &&
-            (!options.playlistName ||
-              item.playlistName === options.playlistName),
-        )
-        .map((item) => item.track);
-    }
-
     return this.crateExportService.exportRekordboxXml({
       playlistName: options.playlistName,
-      tracks,
-      downloadDir,
+      tracks: this.resolveExportTracks({
+        playlistName: options.playlistName,
+        tracks: options.tracks,
+        filterByPlaylistName: true,
+      }),
+      downloadDir: this.getDownloadDir(),
       reveal: options.reveal ?? true,
       fileName: options.fileName,
     });
@@ -321,27 +401,14 @@ export class QueueService {
     reveal?: boolean;
     fileName?: string;
   }): ExportCrateResult {
-    const downloadDir =
-      this.preferencesService.getDownloadPath?.() ||
-      this.preferencesService.getDefaultDownloadPath?.() ||
-      "";
-
-    let tracks = options.tracks;
-    if (!tracks || tracks.length === 0) {
-      tracks = Array.from(this.queue.values())
-        .filter(
-          (item) =>
-            item.status === "completed" &&
-            (!options.playlistName ||
-              item.playlistName === options.playlistName),
-        )
-        .map((item) => item.track);
-    }
-
     return this.crateExportService.exportSeratoCrate({
       playlistName: options.playlistName,
-      tracks,
-      downloadDir,
+      tracks: this.resolveExportTracks({
+        playlistName: options.playlistName,
+        tracks: options.tracks,
+        filterByPlaylistName: true,
+      }),
+      downloadDir: this.getDownloadDir(),
       reveal: options.reveal ?? true,
       fileName: options.fileName,
     });
@@ -353,27 +420,14 @@ export class QueueService {
     reveal?: boolean;
     fileName?: string;
   }): ExportCrateResult {
-    const downloadDir =
-      this.preferencesService.getDownloadPath?.() ||
-      this.preferencesService.getDefaultDownloadPath?.() ||
-      "";
-
-    let tracks = options.tracks;
-    if (!tracks || tracks.length === 0) {
-      tracks = Array.from(this.queue.values())
-        .filter(
-          (item) =>
-            item.status === "completed" &&
-            (!options.playlistName ||
-              item.playlistName === options.playlistName),
-        )
-        .map((item) => item.track);
-    }
-
     return this.crateExportService.exportTraktorNml({
       playlistName: options.playlistName,
-      tracks,
-      downloadDir,
+      tracks: this.resolveExportTracks({
+        playlistName: options.playlistName,
+        tracks: options.tracks,
+        filterByPlaylistName: true,
+      }),
+      downloadDir: this.getDownloadDir(),
       reveal: options.reveal ?? true,
       fileName: options.fileName,
     });
@@ -405,49 +459,29 @@ export class QueueService {
     }
   }
 
-  async cancel(id: string) {
+  async cancel(id: string): Promise<void> {
     const item = this.queue.get(id);
-    if (item) {
-      if (
-        item.status === "downloading" ||
-        item.status === "queued" ||
-        item.status === "connecting"
-      ) {
-        if (item.username && item.transferId) {
-          try {
-            await this.slskdClient.cancelDownload(
-              item.username,
-              item.transferId,
-            );
-            log.info(
-              `[QueueService] Remote download cancelled: ${item.transferId}`,
-            );
-          } catch (e) {
-            log.warn(
-              `[QueueService] Failed to cancel remote download (might already be gone): ${e}`,
-            );
-          }
-        }
-      }
-      this.transferMetrics.delete(id);
-      this.lastActiveProgress.delete(id);
-      this.failedPeersPerTrack.delete(id);
-      this.queue.delete(id);
-      this.emitQueueUpdate();
-      log.info(`[QueueService] Cancelled processing for: ${id}`);
-      this.processQueue();
+    if (!item) return;
+
+    if (
+      item.status === "downloading" ||
+      item.status === "queued" ||
+      item.status === "connecting"
+    ) {
+      await this.cancelRemoteTransfer(item, "cancel");
     }
+    this.transferMetrics.delete(id);
+    this.lastActiveProgress.delete(id);
+    this.failedPeersPerTrack.delete(id);
+    this.queue.delete(id);
+    this.emitQueueUpdate();
+    log.info(`[QueueService] Cancelled processing for: ${id}`);
+    void this.processQueue();
   }
 
-  async clear() {
+  async clear(): Promise<void> {
     for (const item of this.queue.values()) {
-      if (item.username && item.transferId) {
-        try {
-          await this.slskdClient.cancelDownload(item.username, item.transferId);
-        } catch {
-          // ignore — transfer might already be gone
-        }
-      }
+      await this.cancelRemoteTransfer(item, "clear");
     }
     this.transferMetrics.clear();
     this.lastActiveProgress.clear();
@@ -470,19 +504,7 @@ export class QueueService {
         item.status === "tagging" ||
         item.status === "pending"
       ) {
-        if (item.username && item.transferId) {
-          try {
-            await this.slskdClient.cancelDownload(
-              item.username,
-              item.transferId,
-            );
-          } catch (e) {
-            log.debug(
-              "[QueueService] Error cancelling remote download on pause:",
-              e,
-            );
-          }
-        }
+        await this.cancelRemoteTransfer(item, "pauseAll");
         item.status = "paused";
         item.speed = undefined;
         item.formattedSpeed = undefined;
@@ -504,7 +526,7 @@ export class QueueService {
     }
     this.emitQueueUpdate();
     if (resumedCount > 0) {
-      this.processQueue();
+      void this.processQueue();
     }
   }
 
@@ -523,31 +545,31 @@ export class QueueService {
     return this.getQueue();
   }
 
-  async retry(id: string): Promise<boolean> {
+  private async resetAndRetryItem(
+    id: string,
+    customQuery?: string,
+  ): Promise<boolean> {
     const item = this.queue.get(id);
     if (!item) {
       log.warn(`[QueueService] Retry requested for non-existent item: ${id}`);
       return false;
     }
 
-    log.info(`[QueueService] Retrying item: ${id} (${item.track.name})`);
+    log.info(
+      customQuery !== undefined
+        ? `[QueueService] Retrying item: ${id} (${item.track.name}) with custom query "${customQuery}"`
+        : `[QueueService] Retrying item: ${id} (${item.track.name})`,
+    );
 
-    // If remote download was started, attempt cleanup first
-    if (item.username && item.transferId) {
-      try {
-        await this.slskdClient.cancelDownload(item.username, item.transferId);
-      } catch (e) {
-        log.debug(
-          "[QueueService] Failed to cancel remote download during retry:",
-          e,
-        );
-      }
-    }
+    await this.cancelRemoteTransfer(item, "retry");
 
     this.transferMetrics.delete(id);
     this.lastActiveProgress.delete(id);
     this.failedPeersPerTrack.delete(id);
 
+    if (customQuery !== undefined) {
+      item.customQuery = customQuery.trim();
+    }
     item.status = "pending";
     item.progress = 0;
     item.error = undefined;
@@ -563,56 +585,16 @@ export class QueueService {
     item.searchAttempt = undefined;
 
     this.emitQueueUpdate();
-    this.processQueue();
+    void this.processQueue();
     return true;
   }
 
+  async retry(id: string): Promise<boolean> {
+    return this.resetAndRetryItem(id);
+  }
+
   async retryWithQuery(id: string, customQuery: string): Promise<boolean> {
-    const item = this.queue.get(id);
-    if (!item) {
-      log.warn(
-        `[QueueService] retryWithQuery requested for non-existent item: ${id}`,
-      );
-      return false;
-    }
-
-    log.info(
-      `[QueueService] Retrying item: ${id} (${item.track.name}) with custom query "${customQuery}"`,
-    );
-
-    if (item.username && item.transferId) {
-      try {
-        await this.slskdClient.cancelDownload(item.username, item.transferId);
-      } catch (e) {
-        log.debug(
-          "[QueueService] Failed to cancel remote download during retryWithQuery:",
-          e,
-        );
-      }
-    }
-
-    this.transferMetrics.delete(id);
-    this.lastActiveProgress.delete(id);
-    this.failedPeersPerTrack.delete(id);
-
-    item.customQuery = customQuery.trim();
-    item.status = "pending";
-    item.progress = 0;
-    item.error = undefined;
-    item.speed = undefined;
-    item.formattedSpeed = undefined;
-    item.bytesTransferred = 0;
-    item.size = undefined;
-    item.formattedSize = undefined;
-    item.transferId = undefined;
-    item.filename = undefined;
-    item.username = undefined;
-    item.failoverPeer = undefined;
-    item.searchAttempt = undefined;
-
-    this.emitQueueUpdate();
-    this.processQueue();
-    return true;
+    return this.resetAndRetryItem(id, customQuery);
   }
 
   async searchSources(
@@ -689,17 +671,7 @@ export class QueueService {
       `[QueueService] Manually selecting source for ${id}: ${source.filename} from @${source.username}`,
     );
 
-    if (item.username && item.transferId) {
-      try {
-        await this.slskdClient.cancelDownload(item.username, item.transferId);
-      } catch (e) {
-        log.debug(
-          "[QueueService] Error cancelling existing download on selectSource:",
-          e,
-        );
-      }
-    }
-
+    await this.cancelRemoteTransfer(item, "selectSource");
     this.transferMetrics.delete(id);
 
     item.status = "downloading";
@@ -720,11 +692,7 @@ export class QueueService {
         source.size || 0,
       );
 
-      if (Array.isArray(response) && response.length > 0) {
-        item.transferId = response[0].id || response[0].Id;
-      } else if (response && (response.id || response.Id)) {
-        item.transferId = response.id || response.Id;
-      }
+      item.transferId = extractTransferId(response);
       log.info(
         `[QueueService] Manual download started for ${item.id} (Transfer ID: ${item.transferId})`,
       );
@@ -735,33 +703,12 @@ export class QueueService {
       item.status = "failed";
       item.error = "Download command failed";
       this.emitQueueUpdate();
-      this.processQueue();
+      void this.processQueue();
       return false;
     }
   }
 
   private flattenSearchResponses(responses: unknown[]): SlskdFile[] {
-    interface SlskdRawFile {
-      Filename?: string;
-      filename?: string;
-      BitRate?: number;
-      bitRate?: number;
-      Size?: number;
-      size?: number;
-      [key: string]: unknown;
-    }
-    interface SlskdRawResponse {
-      files?: SlskdRawFile[];
-      Files?: SlskdRawFile[];
-      Username?: string;
-      username?: string;
-      UploadSpeed?: number;
-      uploadSpeed?: number;
-      HasFreeUploadSlot?: boolean;
-      hasFreeSlots?: boolean;
-      QueueLength?: number;
-      queueLength?: number;
-    }
     return (responses as SlskdRawResponse[]).flatMap((r: SlskdRawResponse) => {
       const files = r.files || r.Files || [];
       return files.map((f: SlskdRawFile) => ({
@@ -785,9 +732,8 @@ export class QueueService {
     }
   }
 
-  private emitQueueUpdate() {
+  private emitQueueUpdate(): void {
     this.persistQueue();
-    // Broadcast queue state to all windows
     try {
       const windows = BrowserWindow.getAllWindows();
       const queueArray = Array.from(this.queue.values());
@@ -799,7 +745,9 @@ export class QueueService {
     }
   }
 
-  private async processQueue() {
+  private async processQueue(): Promise<void> {
+    if (this.isStopped) return;
+
     const pendingItems = Array.from(this.queue.values()).filter(
       (i) => i.status === "pending",
     );
@@ -830,13 +778,13 @@ export class QueueService {
     );
 
     for (const item of itemsToStart) {
-      // Double check status in case it changed
       if (this.queue.get(item.id)?.status !== "pending") continue;
 
       item.status = "searching";
       this.emitQueueUpdate();
 
       void this.searchAndDownload(item).catch((err) => {
+        if (this.isStopped) return;
         log.error(
           `[QueueService] Search and download failed for ${item.id}:`,
           err,
@@ -844,12 +792,12 @@ export class QueueService {
         item.status = "failed";
         item.error = "Download pipeline error";
         this.emitQueueUpdate();
-        this.processQueue();
+        void this.processQueue();
       });
     }
   }
 
-  private async searchAndDownload(item: DownloadItem) {
+  private async searchAndDownload(item: DownloadItem): Promise<void> {
     item.status = "searching";
     this.emitQueueUpdate();
 
@@ -876,7 +824,7 @@ export class QueueService {
         cascadeIndex < queries.length;
         cascadeIndex++
       ) {
-        if (this.queue.get(item.id)?.status !== "searching") {
+        if (this.isStopped || this.queue.get(item.id)?.status !== "searching") {
           log.info(`[QueueService] Search aborted for ${item.id}`);
           return;
         }
@@ -893,12 +841,14 @@ export class QueueService {
         const searchInit = await this.slskdClient.search(query);
         log.info(`[QueueService] Search initiated: ${searchInit.id}`);
 
-        // Poll for results
         let attempts = 0;
-        const maxAttempts = 30; // 30 * 1s = 30s timeout
+        const maxAttempts = 30;
 
         while (attempts < maxAttempts) {
-          if (this.queue.get(item.id)?.status !== "searching") {
+          if (
+            this.isStopped ||
+            this.queue.get(item.id)?.status !== "searching"
+          ) {
             log.info(`[QueueService] Search aborted for ${item.id}`);
             return;
           }
@@ -906,7 +856,10 @@ export class QueueService {
           await new Promise((resolve) => setTimeout(resolve, 1000));
           attempts++;
 
-          if (this.queue.get(item.id)?.status !== "searching") {
+          if (
+            this.isStopped ||
+            this.queue.get(item.id)?.status !== "searching"
+          ) {
             return;
           }
 
@@ -914,7 +867,6 @@ export class QueueService {
             searchInit.id,
           );
 
-          // Try to find a match continuously as results come in
           if (searchState.responses && searchState.responses.length > 0) {
             const allFiles = this.flattenSearchResponses(searchState.responses);
             this.lastSearchResults.set(item.id, allFiles);
@@ -939,11 +891,10 @@ export class QueueService {
 
         if (bestMatch) {
           break;
-        } else {
-          log.info(
-            `[QueueService] No match on attempt ${attempt}/${queries.length} for "${item.track.name}"`,
-          );
         }
+        log.info(
+          `[QueueService] No match on attempt ${attempt}/${queries.length} for "${item.track.name}"`,
+        );
       }
 
       if (bestMatch) {
@@ -953,18 +904,13 @@ export class QueueService {
         this.emitQueueUpdate();
 
         try {
-          // response is usually array of queued files or a status object
           const response = await this.slskdClient.download(
             bestMatch.username,
             bestMatch.filename,
             bestMatch.size,
           );
 
-          if (Array.isArray(response) && response.length > 0) {
-            item.transferId = response[0].id || response[0].Id;
-          } else if (response && (response.id || response.Id)) {
-            item.transferId = response.id || response.Id;
-          }
+          item.transferId = extractTransferId(response);
           log.info(
             `[QueueService] Download started for ${item.id} (Transfer ID: ${item.transferId})`,
           );
@@ -973,7 +919,7 @@ export class QueueService {
           item.status = "failed";
           item.error = "Download command failed";
           this.emitQueueUpdate();
-          this.processQueue();
+          void this.processQueue();
         }
       } else {
         log.info(
@@ -982,19 +928,25 @@ export class QueueService {
         item.status = "failed";
         item.error = "No match found";
         this.emitQueueUpdate();
-        this.processQueue();
+        void this.processQueue();
       }
     } catch (error) {
+      if (this.isStopped) {
+        log.debug(
+          `[QueueService] Halting search for ${item.id} due to service stop`,
+        );
+        return;
+      }
       log.error("[QueueService] Process failed:", error);
       item.status = "failed";
       this.emitQueueUpdate();
-      this.processQueue();
+      void this.processQueue();
     }
   }
 
-  // Logic moved to MatchMaker.ts
+  private async monitorQueue(): Promise<void> {
+    if (this.isMonitoring || this.isStopped) return;
 
-  private async monitorQueue() {
     const activeDownloads = Array.from(this.queue.values()).filter(
       (i) =>
         i.status === "downloading" ||
@@ -1003,37 +955,20 @@ export class QueueService {
     );
     if (activeDownloads.length === 0) return;
 
+    this.isMonitoring = true;
     try {
       const transfers = await this.slskdClient.getDownloads();
-      // transfers structure: Array of { username: string, directories: Array<{ files: Array<File> }> }
 
       for (const item of activeDownloads) {
-        interface SlskdRemoteTransferFile {
-          filename?: string;
-          Filename?: string;
-          id?: string;
-          Id?: string;
-          state?: string;
-          State?: string;
-          bytesTransferred?: number;
-          BytesTransferred?: number;
-          size?: number;
-          Size?: number;
-          averageSpeed?: number;
-          AverageSpeed?: number;
-          speed?: number;
-          Speed?: number;
-          [key: string]: unknown;
-        }
         let remoteFile: SlskdRemoteTransferFile | null = null;
 
-        // Traverse transfers to find file
         for (const userTransfer of transfers) {
           if (
             userTransfer.username !== item.username &&
             userTransfer.Username !== item.username
-          )
+          ) {
             continue;
+          }
 
           const dirs =
             userTransfer.directories || userTransfer.Directories || [];
@@ -1061,7 +996,6 @@ export class QueueService {
             remoteFile.bytesTransferred ?? remoteFile.BytesTransferred ?? 0;
           const size = remoteFile.size ?? remoteFile.Size ?? 0;
 
-          // Determine speed
           let speed = 0;
           const reportedSpeed =
             remoteFile.speed ??
@@ -1091,7 +1025,6 @@ export class QueueService {
             lastTime: now,
           });
 
-          // Track progress activity for stalled transfer detection
           let progressRecord = this.lastActiveProgress.get(item.id);
           if (!progressRecord) {
             progressRecord = { bytes: bytesTransferred, timestamp: now };
@@ -1101,13 +1034,11 @@ export class QueueService {
             progressRecord.timestamp = now;
           }
 
-          // Update metrics on item
           item.bytesTransferred = bytesTransferred;
           item.size = size;
           item.speed = speed;
           item.formattedSpeed = formatSpeed(speed);
           item.formattedSize = formatTransferProgress(bytesTransferred, size);
-
           item.progress =
             size > 0
               ? Math.min(100, Math.floor((bytesTransferred / size) * 100))
@@ -1118,7 +1049,7 @@ export class QueueService {
           if (mappedStatus === "completed") {
             this.lastActiveProgress.delete(item.id);
             if (item.status !== "completed" && item.status !== "tagging") {
-              this.handleCompletedDownload(item, remoteFile);
+              void this.handleCompletedDownload(item, remoteFile);
             }
           } else if (mappedStatus === "failed") {
             const failoverHandled = await this.triggerAutoFailover(
@@ -1131,7 +1062,7 @@ export class QueueService {
               this.transferMetrics.delete(item.id);
               this.lastActiveProgress.delete(item.id);
               this.emitQueueUpdate();
-              this.processQueue();
+              void this.processQueue();
             }
           } else {
             const isStalled =
@@ -1150,7 +1081,7 @@ export class QueueService {
                 this.transferMetrics.delete(item.id);
                 this.lastActiveProgress.delete(item.id);
                 this.emitQueueUpdate();
-                this.processQueue();
+                void this.processQueue();
               }
             } else {
               item.status = mappedStatus;
@@ -1164,15 +1095,16 @@ export class QueueService {
         }
       }
 
-      // Check if pending items can be started in newly available slots
       const pendingCount = Array.from(this.queue.values()).filter(
         (i) => i.status === "pending",
       ).length;
       if (pendingCount > 0) {
-        this.processQueue();
+        void this.processQueue();
       }
     } catch (e) {
       log.error("[QueueService] Monitor failed:", e);
+    } finally {
+      this.isMonitoring = false;
     }
   }
 
@@ -1202,19 +1134,8 @@ export class QueueService {
     }
     this.failedPeersPerTrack.set(item.id, failedPeers);
 
-    // Cancel existing remote download on slskd
-    if (item.username && item.transferId) {
-      try {
-        await this.slskdClient.cancelDownload(item.username, item.transferId);
-      } catch (e) {
-        log.debug(
-          "[QueueService] Error cancelling existing remote transfer on failover:",
-          e,
-        );
-      }
-    }
+    await this.cancelRemoteTransfer(item, "failover");
 
-    // Look for next best match among cached search results
     const cachedFiles = this.lastSearchResults.get(item.id) || [];
     const alternate = this.matchMaker.findNextBestMatch(
       item.track,
@@ -1251,11 +1172,7 @@ export class QueueService {
           alternate.filename,
           alternate.size || 0,
         );
-        if (Array.isArray(response) && response.length > 0) {
-          item.transferId = response[0].id || response[0].Id;
-        } else if (response && (response.id || response.Id)) {
-          item.transferId = response.id || response.Id;
-        }
+        item.transferId = extractTransferId(response);
         log.info(
           `[QueueService] Auto-failover download initiated for ${item.id} with transfer ID: ${item.transferId}`,
         );
@@ -1285,7 +1202,7 @@ export class QueueService {
       | { id?: string; Id?: string; filename?: string; Filename?: string }
       | null
       | undefined,
-  ) {
+  ): Promise<void> {
     item.status = "tagging";
     item.progress = 100;
     item.formattedSpeed = undefined;
@@ -1293,10 +1210,7 @@ export class QueueService {
     this.emitQueueUpdate();
 
     try {
-      const downloadDir =
-        this.preferencesService.getDownloadPath?.() ||
-        this.preferencesService.getDefaultDownloadPath?.() ||
-        "";
+      const downloadDir = this.getDownloadDir();
       const sourcePath = this.locateDownloadedFile(
         item,
         remoteFile,
@@ -1341,7 +1255,6 @@ export class QueueService {
         item.filePath = target;
       }
 
-      // Inspect audio container to verify format, bitrate & fake transcode integrity
       const verifiedPath = item.targetPath || item.filePath || sourcePath;
       if (verifiedPath && existsSync(verifiedPath)) {
         try {
@@ -1357,7 +1270,9 @@ export class QueueService {
               );
               formatInfo.integrity = integrity.integrity;
               formatInfo.cutoffFrequency = integrity.cutoffFrequency;
-            } catch {}
+            } catch {
+              // Preserve header inspection if PCM integrity sample fails
+            }
 
             item.formatInfo = formatInfo;
             log.info(
@@ -1382,7 +1297,7 @@ export class QueueService {
         this.emitQueueUpdate();
         this.checkAndExportCompletedPlaylists();
       }
-      this.processQueue();
+      void this.processQueue();
     }
   }
 

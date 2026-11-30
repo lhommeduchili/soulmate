@@ -97,10 +97,6 @@ export function parseSetlistLine(rawLine: string): ParsedLineResult | null {
     const colonIdx = cleaned.indexOf(": ");
     artist = cleaned.slice(0, colonIdx).trim();
     title = cleaned.slice(colonIdx + 2).trim();
-  } else if (cleaned.includes(" - ")) {
-    const parts = cleaned.split(" - ");
-    artist = parts[0].trim();
-    title = parts.slice(1).join(" - ").trim();
   }
 
   // Fallback: If still not separated, check if line is simply single word or doesn't have a valid separator

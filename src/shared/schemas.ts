@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { Track } from "./types";
 
 export const StringQuerySchema = z.string().min(1);
+export const OptionalFilePathSchema = z.string().min(1).optional();
 export const FormatsSchema = z.array(z.string().min(2));
 
 export const ArtistSchema = z.object({
@@ -43,14 +45,55 @@ export const TrackSchema = z.object({
   duration_ms: z.number().optional(),
   image: z.string().optional(),
   is_youtube: z.boolean().optional(),
+  is_soundcloud: z.boolean().optional(),
+  is_bandcamp: z.boolean().optional(),
   track_number: z.number().optional(),
   year: z.union([z.string(), z.number()]).optional(),
   targetPath: z.string().optional(),
   filePath: z.string().optional(),
   formatInfo: FormatInfoSchema.optional(),
 });
+export type ParsedTrack = z.infer<typeof TrackSchema>;
 
 export const TracksArraySchema = z.array(TrackSchema);
+
+export function normalizeTrack(
+  track: ParsedTrack,
+  defaultAlbumName: string = "Unknown",
+): Track {
+  return {
+    id: track.id,
+    name: track.name,
+    artists: track.artists,
+    album: track.album || { name: defaultAlbumName },
+    duration_ms: track.duration_ms ?? 0,
+    image: track.image,
+    is_youtube: track.is_youtube,
+    is_soundcloud: track.is_soundcloud,
+    is_bandcamp: track.is_bandcamp,
+    track_number: track.track_number,
+    year: track.year,
+    targetPath: track.targetPath,
+    filePath: track.filePath,
+    formatInfo: track.formatInfo,
+  };
+}
+
+export function normalizeTracks(
+  tracks: ParsedTrack[],
+  defaultAlbumName: string = "Unknown",
+): Track[] {
+  return tracks.map((track) => normalizeTrack(track, defaultAlbumName));
+}
+
+export const StartQueuePayloadSchema = z.union([
+  TracksArraySchema,
+  z.object({
+    tracks: TracksArraySchema,
+    playlistName: z.string().optional(),
+  }),
+]);
+export type StartQueuePayload = z.infer<typeof StartQueuePayloadSchema>;
 
 export const ExportPlaylistPayloadSchema = z.object({
   playlistName: z.string().min(1),
@@ -87,6 +130,24 @@ export const SelectSourcePayloadSchema = z.object({
   bitRate: z.number().optional(),
 });
 export type SelectSourcePayload = z.infer<typeof SelectSourcePayloadSchema>;
+
+export const UpdateStateSchema = z.enum([
+  "idle",
+  "checking",
+  "available",
+  "downloading",
+  "downloaded",
+  "up-to-date",
+  "error",
+]);
+
+export const UpdateStatusSchema = z.object({
+  status: UpdateStateSchema,
+  version: z.string().optional(),
+  releaseNotes: z.string().optional(),
+  progress: z.number().optional(),
+  error: z.string().optional(),
+});
 
 export const AppLocaleSchema = z.enum(["es-CL", "en"]);
 export type AppLocale = z.infer<typeof AppLocaleSchema>;

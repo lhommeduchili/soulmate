@@ -1,6 +1,22 @@
 import { Track, SlskdFile } from "../../shared/types";
 import log from "../utils/logger";
 
+const NOISY_SUFFIX_PATTERN =
+  /\s*[\(\[](?:feat\.?|ft\.?|remaster(?:ed)?|mix|edit|version|dub|instrumental|bonus|vip|club|extended|radio|deluxe|hq|official|audio|video|original)[^\)\]]*[\)\]]/gi;
+
+const PENALTY_KEYWORDS = [
+  "remix",
+  "mix",
+  "live",
+  "edit",
+  "cover",
+  "dub",
+  "instrumental",
+  "acapella",
+  "vip",
+  "demo",
+] as const;
+
 export class MatchMaker {
   private formatPriority: string[];
 
@@ -8,7 +24,7 @@ export class MatchMaker {
     this.formatPriority = formatPriority;
   }
 
-  public updateFormatPriority(formats: string[]) {
+  public updateFormatPriority(formats: string[]): void {
     this.formatPriority = formats;
   }
 
@@ -24,19 +40,14 @@ export class MatchMaker {
       : "Unknown";
     const rawTitle = track.name.trim();
 
-    // Tier 1: Exact / Full
     const tier1 = `${primaryArtist} ${rawTitle}`.trim();
 
-    // Tier 2: Strip parenthetical / bracketed noisy suffixes
-    const noisySuffixPattern =
-      /\s*[\(\[](?:feat\.?|ft\.?|remaster(?:ed)?|mix|edit|version|dub|instrumental|bonus|vip|club|extended|radio|deluxe|hq|official|audio|video|original)[^\)\]]*[\)\]]/gi;
     const cleanedTitle = rawTitle
-      .replace(noisySuffixPattern, "")
+      .replace(NOISY_SUFFIX_PATTERN, "")
       .replace(/\s+/g, " ")
       .trim();
     const tier2 = `${primaryArtist} ${cleanedTitle || rawTitle}`.trim();
 
-    // Tier 3: Minimalist (primary artist + core title without brackets or punctuation)
     const coreTitle = (cleanedTitle || rawTitle)
       .replace(/[\(\[][^\)\]]*[\)\]]/g, "")
       .replace(/[^\w\s]/g, " ")
@@ -45,7 +56,6 @@ export class MatchMaker {
     const tier3 =
       `${primaryArtist} ${coreTitle || cleanedTitle || rawTitle}`.trim();
 
-    // Deduplicate in order
     const cascade: string[] = [];
     for (const q of [tier1, tier2, tier3]) {
       if (q && !cascade.includes(q)) {
@@ -74,49 +84,44 @@ export class MatchMaker {
   public normalizeString(str: string): string {
     return str
       .toLowerCase()
-      .replace(/[()\[\]{}\-_+]/g, " ") // replace special chars with spaces
-      .replace(/\s+/g, " ") // collapse multiple spaces
+      .replace(/[()\[\]{}\-_+]/g, " ")
+      .replace(/\s+/g, " ")
       .trim();
   }
 
   public calculateRelevance(track: Track, file: SlskdFile): number {
+    const primaryArtistName = track.artists[0]?.name;
+    if (!primaryArtistName) return 0;
+
     const normalizedFilename = this.normalizeString(file.filename);
-    const normalizedArtist = this.normalizeString(track.artists[0].name);
+    const normalizedArtist = this.normalizeString(primaryArtistName);
     const normalizedTrack = this.normalizeString(track.name);
-    const noisySuffixPattern =
-      /\s*[\(\[](?:feat\.?|ft\.?|remaster(?:ed)?|mix|edit|version|dub|instrumental|bonus|vip|club|extended|radio|deluxe|hq|official|audio|video|original)[^\)\]]*[\)\]]/gi;
     const cleanedTrack = this.normalizeString(
       track.name
-        .replace(noisySuffixPattern, "")
+        .replace(NOISY_SUFFIX_PATTERN, "")
         .replace(/\s+(?:feat\.?|ft\.?)\s+.*$/i, ""),
     );
     const normalizedAlbum = track.album?.name
       ? this.normalizeString(track.album.name)
       : "";
 
-    // console.log(`[MatchMaker] Checking file: "${file.filename}"`)
-    // console.log(`[MatchMaker] Normalized: "${normalizedFilename}"`)
-
     let score = 0;
 
-    // artist match (required - 100 points)
     if (normalizedFilename.includes(normalizedArtist)) {
       score += 100;
     } else {
-      return 0; // no match without artist
+      return 0;
     }
 
-    // track name match (required - 100 points)
     if (
       normalizedFilename.includes(normalizedTrack) ||
       (cleanedTrack.length >= 2 && normalizedFilename.includes(cleanedTrack))
     ) {
       score += 100;
     } else {
-      return 0; // no match without track name
+      return 0;
     }
 
-    // album match (bonus - 50 points)
     if (
       normalizedAlbum &&
       normalizedFilename.includes(normalizedAlbum) &&
@@ -126,22 +131,7 @@ export class MatchMaker {
       score += 50;
     }
 
-    // Penalize "Remix", "Live", etc. if not in original track name
-    const penaltyKeywords = [
-      "remix",
-      "mix",
-      "live",
-      "edit",
-      "cover",
-      "dub",
-      "instrumental",
-      "acapella",
-      "vip",
-      "demo",
-    ];
-
-    for (const word of penaltyKeywords) {
-      // Check if file has "remix" but user didn't ask for "remix"
+    for (const word of PENALTY_KEYWORDS) {
       if (
         normalizedFilename.includes(` ${word}`) ||
         normalizedFilename.includes(`${word} `)
@@ -159,7 +149,6 @@ export class MatchMaker {
     track: Track,
     searchResults: SlskdFile[],
   ): SlskdFile | null {
-    // STEP 1: filter by relevance
     const MIN_RELEVANCE_SCORE = 150;
 
     const relevantFiles = searchResults
@@ -172,19 +161,14 @@ export class MatchMaker {
         const file = item.file;
         const ext = file.filename.split(".").pop()?.toLowerCase() || "";
 
-        // Always allow lossless formats
         if (["flac", "wav", "aiff"].includes(ext)) return true;
-
-        // For MP3, strictly require 320kbps
         if (ext === "mp3") {
           return file.bitRate >= 320;
         }
-
         return false;
       });
 
     if (relevantFiles.length === 0) {
-      // log.debug('[MatchMaker] no files matched relevance criteria')
       return null;
     }
 
@@ -192,12 +176,9 @@ export class MatchMaker {
       `[MatchMaker] ${relevantFiles.length}/${searchResults.length} files matched relevance criteria`,
     );
 
-    // STEP 2: sort by relevance THEN quality
     relevantFiles.sort((a, b) => {
-      // 0. Relevance Score (Primary Sort)
       if (a.relevance !== b.relevance) return b.relevance - a.relevance;
 
-      // 1. Format Priority
       const fileA = a.file;
       const fileB = b.file;
 
@@ -206,30 +187,25 @@ export class MatchMaker {
       const idxA = this.formatPriority.indexOf(extA);
       const idxB = this.formatPriority.indexOf(extB);
 
-      if (idxA !== -1 && idxB !== -1 && idxA !== idxB) return idxA - idxB; // Lower index = Higher priority
+      if (idxA !== -1 && idxB !== -1 && idxA !== idxB) return idxA - idxB;
       if (idxA !== -1 && idxB === -1) return -1;
       if (idxA === -1 && idxB !== -1) return 1;
 
-      // 2. Availability (Free Slots preferred)
       if (fileA.slotsFree && !fileB.slotsFree) return -1;
       if (!fileA.slotsFree && fileB.slotsFree) return 1;
 
-      // 3. Bitrate (Higher is better)
       if (fileA.bitRate !== fileB.bitRate) return fileB.bitRate - fileA.bitRate;
 
-      // 4. Queue Length (Lower is better)
       if (fileA.queueLength !== fileB.queueLength)
         return fileA.queueLength - fileB.queueLength;
 
       return 0;
     });
 
-    if (relevantFiles.length > 0) {
-      log.info(
-        `[MatchMaker] Best match: ${relevantFiles[0].file.filename} (Score: ${relevantFiles[0].relevance})`,
-      );
-    }
+    log.info(
+      `[MatchMaker] Best match: ${relevantFiles[0].file.filename} (Score: ${relevantFiles[0].relevance})`,
+    );
 
-    return relevantFiles.length > 0 ? relevantFiles[0].file : null;
+    return relevantFiles[0].file;
   }
 }

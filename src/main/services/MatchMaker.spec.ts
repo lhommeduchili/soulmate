@@ -133,5 +133,16 @@ describe("MatchMaker (Unit)", () => {
       ]);
       expect(result).toBeNull();
     });
+
+    it("returns 0 relevance safely when track artists array is empty", () => {
+      const emptyArtistTrack: Track = {
+        id: "track-empty-artist",
+        name: "Glue",
+        artists: [],
+        album: { name: "Bicep" },
+        duration_ms: 269000,
+      };
+      expect(matchMaker.calculateRelevance(emptyArtistTrack, files[0])).toBe(0);
+    });
   });
 });

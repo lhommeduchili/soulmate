@@ -44,14 +44,14 @@ function mockResponse(
   status: number,
   body: string | Record<string, unknown>,
   ok = status >= 200 && status < 300,
-) {
+): Response {
   return {
     ok,
     status,
     statusText: ok ? "OK" : "Error",
     text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
     json: async () => (typeof body === "string" ? JSON.parse(body) : body),
-  };
+  } as unknown as Response;
 }
 
 const mockEmbedHtml = `
@@ -358,7 +358,7 @@ describe("SpotifyService & URL Normalization", () => {
   describe("Multi-Tier Cascade (Zero-Login Public Ingestion)", () => {
     it("Tier 1: successfully extracts playlist and tracks from Embed endpoint", async () => {
       vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(200, mockEmbedHtml) as any,
+        mockResponse(200, mockEmbedHtml),
       );
 
       const playlist = await service.getPlaylist(
@@ -389,11 +389,11 @@ describe("SpotifyService & URL Normalization", () => {
     it("Tier 2 Fallback: falls back to Open Page when Tier 1 returns 404", async () => {
       // Tier 1 returns 404
       vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(404, "Not Found") as any,
+        mockResponse(404, "Not Found"),
       );
       // Tier 2 returns 200 with open page HTML
       vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(200, mockOpenHtml) as any,
+        mockResponse(200, mockOpenHtml),
       );
 
       const playlist = await service.getPlaylist(
@@ -423,11 +423,11 @@ describe("SpotifyService & URL Normalization", () => {
     it("Tier 2 Fallback: falls back to Open Page when Tier 1 returns 0 tracks", async () => {
       // Tier 1 returns empty tracks
       vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(200, mockEmbedHtmlEmptyTracks) as any,
+        mockResponse(200, mockEmbedHtmlEmptyTracks),
       );
       // Tier 2 returns open page
       vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(200, mockOpenHtml) as any,
+        mockResponse(200, mockOpenHtml),
       );
 
       const tracks = await service.getPlaylistTracks(
@@ -468,11 +468,11 @@ describe("SpotifyService & URL Normalization", () => {
 
       // Tier 1 call
       vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(200, embedWithoutCover) as any,
+        mockResponse(200, embedWithoutCover),
       );
       // Tier 3 oEmbed call
       vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(200, mockOembedData) as any,
+        mockResponse(200, mockOembedData),
       );
 
       const playlist = await service.getPlaylist("37i9dQZF1DXcBWIGoYBM5M");
@@ -487,15 +487,15 @@ describe("SpotifyService & URL Normalization", () => {
     it("Error Handling: throws when playlist is unreachable or not found across all tiers", async () => {
       // Tier 1 404
       vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(404, "Not Found") as any,
+        mockResponse(404, "Not Found"),
       );
       // Tier 2 404
       vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(404, "Not Found") as any,
+        mockResponse(404, "Not Found"),
       );
       // Tier 3 404
       vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(404, "Not Found") as any,
+        mockResponse(404, "Not Found"),
       );
 
       await expect(
@@ -513,7 +513,7 @@ describe("SpotifyService & URL Normalization", () => {
 
     it("Album Cascade: ingests album from public embed and caches tracks", async () => {
       vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(200, mockAlbumEmbedHtml) as any,
+        mockResponse(200, mockAlbumEmbedHtml),
       );
 
       const albumUrl = "https://open.spotify.com/album/4aawyAB9vmqN3uQ7FjRGTy";
@@ -539,7 +539,7 @@ describe("SpotifyService & URL Normalization", () => {
 
     it("Track Cascade: ingests single track as 1-item review collection and caches it", async () => {
       vi.mocked(net.fetch).mockResolvedValueOnce(
-        mockResponse(200, mockTrackEmbedHtml) as any,
+        mockResponse(200, mockTrackEmbedHtml),
       );
 
       const trackUrl = "https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl";
@@ -564,7 +564,7 @@ describe("SpotifyService & URL Normalization", () => {
     });
 
     it("Legacy Scraper Removal: verifies legacy regex methods are removed", () => {
-      const untypedService = service as any;
+      const untypedService = service as unknown as Record<string, unknown>;
       expect(untypedService.scrapePlaylistTracks).toBeUndefined();
       expect(untypedService.scrapePlaylistMetadata).toBeUndefined();
     });

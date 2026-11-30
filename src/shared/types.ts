@@ -104,6 +104,32 @@ export interface SlskdFile {
   averageSpeed?: number;
 }
 
+export interface SlskdSearchResponse {
+  username?: string;
+  Username?: string;
+  hasFreeUploadSlot?: boolean;
+  HasFreeUploadSlot?: boolean;
+  uploadSpeed?: number;
+  UploadSpeed?: number;
+  queueLength?: number;
+  QueueLength?: number;
+  files?: SlskdFile[];
+  Files?: SlskdFile[];
+  fileCount?: number;
+  FileCount?: number;
+}
+
+export interface SlskdSearchState {
+  id: string;
+  Id?: string;
+  searchText?: string;
+  state?: string;
+  isComplete?: boolean;
+  fileCount?: number;
+  responseCount?: number;
+  responses?: SlskdSearchResponse[];
+}
+
 export interface SlskdStatus {
   server?: {
     isLoggedIn?: boolean;

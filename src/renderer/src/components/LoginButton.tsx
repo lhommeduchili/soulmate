@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useI18n } from "../context/I18nContext";
 
 interface Props {
@@ -6,17 +5,7 @@ interface Props {
 }
 
 export function LoginButton({ onClick }: Props): JSX.Element {
-  const [isLoggedIn] = useState(false);
   const { t } = useI18n();
-
-  if (isLoggedIn) {
-    return (
-      <div className="flex items-center gap-2 text-soul-green font-mono lowercase bg-app-bg px-4 py-2 rounded-none border border-soul-green/40">
-        <span className="w-2 h-2 bg-soul-green rounded-none animate-pulse"></span>
-        connected
-      </div>
-    );
-  }
 
   return (
     <button

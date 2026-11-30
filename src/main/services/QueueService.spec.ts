@@ -1,7 +1,18 @@
-import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
+import {
+  vi,
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+  type Mock,
+} from "vitest";
 import { QueueService, formatPriorityToExtensions } from "./QueueService";
 import { TracksArraySchema, TrackSchema } from "../../shared/schemas";
-import { Track } from "../../shared/types";
+import { DownloadItem, SlskdFile, Track } from "../../shared/types";
+import type { SlskdClient } from "./SlskdClient";
+import type { PreferencesService } from "./PreferencesService";
+import type { QueuePersistence } from "./QueuePersistence";
 
 // Mock electron
 vi.mock("electron", () => ({
@@ -39,9 +50,38 @@ vi.mock("../store", () => ({
   },
 }));
 
+interface MockSlskdClient {
+  search: Mock;
+  getSearchResults: Mock;
+  download: Mock;
+  cancelDownload: Mock;
+  reconfigureOptions: Mock;
+  getDownloads?: Mock;
+}
+
+interface MockPreferencesService {
+  getFormatPriority: Mock;
+  setFormatPriority: Mock;
+  getDownloadSpeedLimit: Mock;
+  getMaxConcurrentDownloads?: Mock;
+  isAutoQueryCascadeEnabled?: Mock;
+}
+
+interface QueueServiceInternals {
+  queue: Map<string, DownloadItem>;
+  lastSearchResults: Map<string, SlskdFile[]>;
+  addToQueue: (track: Track, playlistName?: string) => void;
+  processQueue: () => Promise<void>;
+  monitorQueue: () => Promise<void>;
+}
+
+function internals(service: QueueService): QueueServiceInternals {
+  return service as unknown as QueueServiceInternals;
+}
+
 describe("Queue Compatibility & IPC Schema Validation", () => {
-  let mockSlskdClient: any;
-  let mockPreferencesService: any;
+  let mockSlskdClient: MockSlskdClient;
+  let mockPreferencesService: MockPreferencesService;
   let queueService: QueueService;
 
   beforeEach(() => {
@@ -66,7 +106,10 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
       getDownloadSpeedLimit: vi.fn().mockReturnValue(0),
     };
 
-    queueService = new QueueService(mockSlskdClient, mockPreferencesService);
+    queueService = new QueueService(
+      mockSlskdClient as unknown as SlskdClient,
+      mockPreferencesService as unknown as PreferencesService,
+    );
   });
 
   afterEach(() => {
@@ -244,8 +287,9 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
       await queueService.processPlaylist([testTrack]);
 
       // Manually simulate a failure
-      const item = (queueService as any).queue.get("retry-track-1");
+      const item = internals(queueService).queue.get("retry-track-1");
       expect(item).toBeDefined();
+      if (!item) return;
       item.status = "failed";
       item.error = "No match found";
       item.username = "bad_peer";
@@ -262,10 +306,10 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
       );
 
       // Verify item state is reset to pending
-      const retriedItem = (queueService as any).queue.get("retry-track-1");
-      expect(retriedItem.status).toBe("searching"); // Immediately moves to searching during processQueue
-      expect(retriedItem.error).toBeUndefined();
-      expect(retriedItem.transferId).toBeUndefined();
+      const retriedItem = internals(queueService).queue.get("retry-track-1");
+      expect(retriedItem?.status).toBe("searching"); // Immediately moves to searching during processQueue
+      expect(retriedItem?.error).toBeUndefined();
+      expect(retriedItem?.transferId).toBeUndefined();
     });
   });
 
@@ -288,7 +332,7 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
         },
       ];
 
-      (queueService as any).queue.set("track-p1", {
+      internals(queueService).queue.set("track-p1", {
         id: "track-p1",
         track: tracks[0],
         status: "downloading",
@@ -297,7 +341,7 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
         progress: 50,
       });
 
-      (queueService as any).queue.set("track-p2", {
+      internals(queueService).queue.set("track-p2", {
         id: "track-p2",
         track: tracks[1],
         status: "pending",
@@ -310,10 +354,10 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
         "peer1",
         "tx-101",
       );
-      expect((queueService as any).queue.get("track-p1")?.status).toBe(
+      expect(internals(queueService).queue.get("track-p1")?.status).toBe(
         "paused",
       );
-      expect((queueService as any).queue.get("track-p2")?.status).toBe(
+      expect(internals(queueService).queue.get("track-p2")?.status).toBe(
         "paused",
       );
     });
@@ -327,7 +371,7 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
         duration_ms: 180000,
       };
 
-      (queueService as any).queue.set("track-resumed", {
+      internals(queueService).queue.set("track-resumed", {
         id: "track-resumed",
         track,
         status: "paused",
@@ -336,7 +380,7 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
 
       await queueService.resumeAll();
 
-      const item = (queueService as any).queue.get("track-resumed");
+      const item = internals(queueService).queue.get("track-resumed");
       expect(item?.status).toBe("searching");
     });
 
@@ -356,13 +400,13 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
         duration_ms: 200000,
       };
 
-      (queueService as any).queue.set("track-c1", {
+      internals(queueService).queue.set("track-c1", {
         id: "track-c1",
         track: track1,
         status: "completed",
         progress: 100,
       });
-      (queueService as any).queue.set("track-c2", {
+      internals(queueService).queue.set("track-c2", {
         id: "track-c2",
         track: track2,
         status: "failed",
@@ -371,8 +415,8 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
 
       queueService.clearCompleted();
 
-      expect((queueService as any).queue.has("track-c1")).toBe(false);
-      expect((queueService as any).queue.has("track-c2")).toBe(true);
+      expect(internals(queueService).queue.has("track-c1")).toBe(false);
+      expect(internals(queueService).queue.has("track-c2")).toBe(true);
     });
 
     it("enforces maxConcurrentDownloads limit", async () => {
@@ -400,10 +444,10 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
       await queueService.processPlaylist(tracks);
 
       // With limit 1, track 1 is searching/downloading and track 2 remains pending
-      expect((queueService as any).queue.get("track-lim-1")?.status).toBe(
+      expect(internals(queueService).queue.get("track-lim-1")?.status).toBe(
         "searching",
       );
-      expect((queueService as any).queue.get("track-lim-2")?.status).toBe(
+      expect(internals(queueService).queue.get("track-lim-2")?.status).toBe(
         "pending",
       );
     });
@@ -430,17 +474,17 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
       };
 
       const restoredService = new QueueService(
-        mockSlskdClient,
-        mockPreferencesService,
+        mockSlskdClient as unknown as SlskdClient,
+        mockPreferencesService as unknown as PreferencesService,
         undefined,
         undefined,
         undefined,
-        mockQueuePersistence as any,
+        mockQueuePersistence as unknown as QueuePersistence,
       );
 
       expect(mockQueuePersistence.loadQueue).toHaveBeenCalled();
       expect(
-        (restoredService as any).queue.get("recovered-track")?.status,
+        internals(restoredService).queue.get("recovered-track")?.status,
       ).toBe("paused");
       expect(restoredService.getQueue()).toHaveLength(1);
       expect(restoredService.getQueue()[0].id).toBe("recovered-track");
@@ -456,7 +500,7 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           duration_ms: 180000,
         };
 
-        (queueService as any).queue.set("track-retry-q", {
+        internals(queueService).queue.set("track-retry-q", {
           id: "track-retry-q",
           track,
           status: "failed",
@@ -470,11 +514,11 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
         );
 
         expect(success).toBe(true);
-        const item = (queueService as any).queue.get("track-retry-q");
-        expect(item.customQuery).toBe("Artist Original Title Remastered FLAC");
-        expect(item.error).toBeUndefined();
+        const item = internals(queueService).queue.get("track-retry-q");
+        expect(item?.customQuery).toBe("Artist Original Title Remastered FLAC");
+        expect(item?.error).toBeUndefined();
         // Since processQueue is triggered, status becomes searching or pending
-        expect(["searching", "pending"]).toContain(item.status);
+        expect(["searching", "pending"]).toContain(item?.status);
         expect(mockSlskdClient.search).toHaveBeenCalledWith(
           "Artist Original Title Remastered FLAC",
         );
@@ -489,7 +533,7 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           duration_ms: 240000,
         };
 
-        (queueService as any).queue.set("track-sources-1", {
+        internals(queueService).queue.set("track-sources-1", {
           id: "track-sources-1",
           track,
           status: "failed",
@@ -540,7 +584,7 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           duration_ms: 240000,
         };
 
-        (queueService as any).queue.set("track-manual-select", {
+        internals(queueService).queue.set("track-manual-select", {
           id: "track-manual-select",
           track,
           status: "failed",
@@ -565,12 +609,12 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           45000000,
         );
 
-        const item = (queueService as any).queue.get("track-manual-select");
-        expect(item.status).toBe("downloading");
-        expect(item.username).toBe("audiophile_peer");
-        expect(item.filename).toBe("Lossless/DJ Tech - Deep House Vibe.flac");
-        expect(item.size).toBe(45000000);
-        expect(item.transferId).toBe("transfer_manual_123");
+        const item = internals(queueService).queue.get("track-manual-select");
+        expect(item?.status).toBe("downloading");
+        expect(item?.username).toBe("audiophile_peer");
+        expect(item?.filename).toBe("Lossless/DJ Tech - Deep House Vibe.flac");
+        expect(item?.size).toBe(45000000);
+        expect(item?.transferId).toBe("transfer_manual_123");
       });
     });
 
@@ -619,8 +663,8 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           { id: "download_cascade_success" },
         ]);
 
-        (queueService as any).addToQueue(track);
-        (queueService as any).processQueue();
+        internals(queueService).addToQueue(track);
+        void internals(queueService).processQueue();
 
         // Advance timers through cascade attempts
         for (let i = 0; i < 5; i++) {
@@ -634,10 +678,10 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           "Olivia Rodrigo expectations",
         );
 
-        const item = (queueService as any).queue.get("track-cascade-1");
-        expect(item.status).toBe("downloading");
-        expect(item.username).toBe("clean_peer");
-        expect(item.filename).toBe("Olivia Rodrigo - expectations.flac");
+        const item = internals(queueService).queue.get("track-cascade-1");
+        expect(item?.status).toBe("downloading");
+        expect(item?.username).toBe("clean_peer");
+        expect(item?.filename).toBe("Olivia Rodrigo - expectations.flac");
       });
 
       it("transitions to failed when all cascade attempts return 0 matches", async () => {
@@ -659,15 +703,15 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           responses: [],
         });
 
-        (queueService as any).addToQueue(track);
-        (queueService as any).processQueue();
+        internals(queueService).addToQueue(track);
+        void internals(queueService).processQueue();
         for (let i = 0; i < 65; i++) {
           await vi.advanceTimersByTimeAsync(1100);
         }
 
-        const item = (queueService as any).queue.get("track-cascade-fail");
-        expect(item.status).toBe("failed");
-        expect(item.error).toBe("No match found");
+        const item = internals(queueService).queue.get("track-cascade-fail");
+        expect(item?.status).toBe("failed");
+        expect(item?.error).toBe("No match found");
       });
 
       it("triggers auto-failover to next best peer when active download stalls (>30s at 0 B/s)", async () => {
@@ -679,10 +723,10 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           duration_ms: 269000,
         };
 
-        const item = {
+        const item: DownloadItem = {
           id: "track-stall-1",
           track,
-          status: "downloading" as const,
+          status: "downloading",
           progress: 10,
           username: "stalled_user",
           filename: "Bicep - Glue.flac",
@@ -691,10 +735,10 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           size: 35000000,
           speed: 0,
         };
-        (queueService as any).queue.set("track-stall-1", item);
+        internals(queueService).queue.set("track-stall-1", item);
 
         // Prepopulate cached search results with backup peer
-        (queueService as any).lastSearchResults.set("track-stall-1", [
+        internals(queueService).lastSearchResults.set("track-stall-1", [
           {
             filename: "Bicep - Glue.flac",
             bitRate: 1000,
@@ -743,13 +787,13 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
         ]);
 
         // First monitor pass records progress at t = 0
-        await (queueService as any).monitorQueue();
+        await internals(queueService).monitorQueue();
 
         // Advance past stalled timeout (1200ms < 2000ms monitor interval)
         vi.advanceTimersByTime(1200);
 
         // Second monitor pass detects stalled transfer (> 1000ms at 0 B/s)
-        await (queueService as any).monitorQueue();
+        await internals(queueService).monitorQueue();
 
         expect(mockSlskdClient.cancelDownload).toHaveBeenCalledWith(
           "stalled_user",
@@ -761,11 +805,11 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           35000000,
         );
 
-        const updatedItem = (queueService as any).queue.get("track-stall-1");
-        expect(updatedItem.status).toBe("downloading");
-        expect(updatedItem.username).toBe("fast_backup_user");
-        expect(updatedItem.failoverPeer).toBe("fast_backup_user");
-        expect(updatedItem.transferId).toBe("tx_failover_new");
+        const updatedItem = internals(queueService).queue.get("track-stall-1");
+        expect(updatedItem?.status).toBe("downloading");
+        expect(updatedItem?.username).toBe("fast_backup_user");
+        expect(updatedItem?.failoverPeer).toBe("fast_backup_user");
+        expect(updatedItem?.transferId).toBe("tx_failover_new");
       });
 
       it("triggers auto-failover when remote peer aborts or disconnects", async () => {
@@ -777,10 +821,10 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           duration_ms: 269000,
         };
 
-        const item = {
+        const item: DownloadItem = {
           id: "track-abort-1",
           track,
-          status: "downloading" as const,
+          status: "downloading",
           progress: 50,
           username: "aborting_user",
           filename: "Bicep - Glue.flac",
@@ -788,14 +832,15 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           bytesTransferred: 15000000,
           size: 30000000,
         };
-        (queueService as any).queue.set("track-abort-1", item);
+        internals(queueService).queue.set("track-abort-1", item);
 
-        (queueService as any).lastSearchResults.set("track-abort-1", [
+        internals(queueService).lastSearchResults.set("track-abort-1", [
           {
             filename: "Bicep - Glue.flac",
             bitRate: 1000,
             size: 30000000,
             username: "aborting_user",
+            speed: 0,
             slotsFree: false,
             queueLength: 5,
           },
@@ -804,6 +849,7 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
             bitRate: 1000,
             size: 30000000,
             username: "reliable_backup",
+            speed: 500000,
             slotsFree: true,
             queueLength: 0,
           },
@@ -832,7 +878,7 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           { id: "tx_after_abort" },
         ]);
 
-        await (queueService as any).monitorQueue();
+        await internals(queueService).monitorQueue();
 
         expect(mockSlskdClient.cancelDownload).toHaveBeenCalledWith(
           "aborting_user",
@@ -844,10 +890,10 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           30000000,
         );
 
-        const updatedItem = (queueService as any).queue.get("track-abort-1");
-        expect(updatedItem.status).toBe("downloading");
-        expect(updatedItem.username).toBe("reliable_backup");
-        expect(updatedItem.failoverPeer).toBe("reliable_backup");
+        const updatedItem = internals(queueService).queue.get("track-abort-1");
+        expect(updatedItem?.status).toBe("downloading");
+        expect(updatedItem?.username).toBe("reliable_backup");
+        expect(updatedItem?.failoverPeer).toBe("reliable_backup");
       });
     });
 
@@ -915,6 +961,52 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
           "flac",
           "mp3",
         ]);
+      });
+
+      it("halts queue dispatch and preserves pending items on stop()", async () => {
+        let rejectSearch!: (err: Error) => void;
+        mockSlskdClient.search.mockImplementation(
+          () =>
+            new Promise((_resolve, reject) => {
+              rejectSearch = reject;
+            }),
+        );
+
+        await queueService.processPlaylist([
+          {
+            id: "shutdown-1",
+            name: "Track 1",
+            artists: [{ name: "Artist" }],
+            album: { name: "Album" },
+            duration_ms: 180000,
+          },
+          {
+            id: "shutdown-2",
+            name: "Track 2",
+            artists: [{ name: "Artist" }],
+            album: { name: "Album" },
+            duration_ms: 180000,
+          },
+          {
+            id: "shutdown-3",
+            name: "Track 3",
+            artists: [{ name: "Artist" }],
+            album: { name: "Album" },
+            duration_ms: 180000,
+          },
+        ]);
+
+        queueService.stop();
+        rejectSearch(new Error("net::ERR_CONNECTION_REFUSED"));
+        await Promise.resolve();
+
+        const queue = queueService.getQueue();
+        expect(queue.find((i) => i.id === "shutdown-1")?.status).toBe(
+          "searching",
+        );
+        expect(queue.find((i) => i.id === "shutdown-3")?.status).toBe(
+          "pending",
+        );
       });
     });
   });

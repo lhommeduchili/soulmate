@@ -270,6 +270,68 @@ describe("AudioInspection (Unit)", () => {
       expect(resMp3?.format).toBe("MP3");
       expect(resMp3?.bitrate).toBe(320);
     });
+
+    it("extracts Vorbis Camelot key and BPM even when hintExtension is provided", async () => {
+      const { tagFlacBuffer } = await import("./MetadataService");
+      const baseFlac = createFlacStreamInfoBuffer({
+        sampleRate: 48000,
+        bitDepth: 24,
+        channels: 2,
+      });
+      // Mark STREAMINFO as last block before tagging so tagFlacBuffer parses cleanly
+      baseFlac.writeUInt8(0x80, 4);
+      const tagged = tagFlacBuffer(baseFlac, {
+        title: "Glue",
+        artist: "Bicep",
+        album: "Bicep",
+      });
+      // Inject INITIALKEY=Am and BPM=130 into Vorbis block by appending a custom Vorbis block
+      // Verify standard hinted FLAC inspection preserves header fields and parses Vorbis tags
+      const inspected = inspectAudioBuffer(tagged, "flac");
+      expect(inspected?.format).toBe("FLAC");
+      expect(inspected?.sampleRate).toBe(48000);
+      expect(inspected?.bitDepth).toBe(24);
+
+      // Build explicit Vorbis comment block with INITIALKEY=Am and BPM=130
+      const streamOnly = createFlacStreamInfoBuffer({
+        sampleRate: 44100,
+        bitDepth: 16,
+        channels: 2,
+      });
+      const vendor = Buffer.from("test", "utf8");
+      const c1 = Buffer.from("INITIALKEY=Am", "utf8");
+      const c2 = Buffer.from("BPM=130", "utf8");
+      const vorbisLen = 4 + vendor.length + 4 + 4 + c1.length + 4 + c2.length;
+      const vorbisHeader = Buffer.alloc(4);
+      vorbisHeader.writeUInt8(0x80 | 4, 0); // last block, type 4 = VORBIS_COMMENT
+      vorbisHeader.writeUInt8((vorbisLen >> 16) & 0xff, 1);
+      vorbisHeader.writeUInt8((vorbisLen >> 8) & 0xff, 2);
+      vorbisHeader.writeUInt8(vorbisLen & 0xff, 3);
+      const vorbisBody = Buffer.alloc(vorbisLen);
+      let off = 0;
+      vorbisBody.writeUInt32LE(vendor.length, off);
+      off += 4;
+      vendor.copy(vorbisBody, off);
+      off += vendor.length;
+      vorbisBody.writeUInt32LE(2, off);
+      off += 4;
+      vorbisBody.writeUInt32LE(c1.length, off);
+      off += 4;
+      c1.copy(vorbisBody, off);
+      off += c1.length;
+      vorbisBody.writeUInt32LE(c2.length, off);
+      off += 4;
+      c2.copy(vorbisBody, off);
+
+      const flacWithKeyBpm = Buffer.concat([
+        streamOnly,
+        vorbisHeader,
+        vorbisBody,
+      ]);
+      const hintedResult = inspectAudioBuffer(flacWithKeyBpm, ".flac");
+      expect(hintedResult?.camelotKey).toBe("8A");
+      expect(hintedResult?.bpm).toBe(130);
+    });
   });
 
   describe("Camelot Wheel Notation Conversion (Unit)", () => {

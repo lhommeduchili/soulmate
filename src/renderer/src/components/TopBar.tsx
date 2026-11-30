@@ -94,7 +94,6 @@ export function TopBar(): JSX.Element {
           className="pointer-events-auto w-full max-w-lg justify-self-center relative"
           role="search"
         >
-          <style>{`.search-input::-webkit-search-cancel-button{ -webkit-appearance:none; appearance:none; }`}</style>
           <div className="relative group flex items-center">
             <label htmlFor="playlist-search" className="sr-only">
               {t("topBar.searchLabel")}

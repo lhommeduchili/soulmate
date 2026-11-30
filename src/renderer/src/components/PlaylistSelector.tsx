@@ -91,17 +91,8 @@ export function PlaylistSelector({
           魂侶 ✥ 電脳茶樓
         </div>
         <div className="text-xl text-soul-green mb-2 lowercase tracking-tight flex items-center">
-          <style>{`
-            @keyframes blink-cursor {
-              0%, 100% { opacity: 1; }
-              50% { opacity: 0; }
-            }
-            .blink-cursor {
-              animation: blink-cursor 1s step-end infinite;
-            }
-          `}</style>
           <MatrixText text={t("loading.loadingLibrary")} />
-          <span className="ml-2 w-2.5 h-5 bg-soul-green inline-block blink-cursor"></span>
+          <span className="ml-2 w-2.5 h-5 bg-soul-green inline-block blink-cursor" />
         </div>
       </div>
     );
@@ -121,17 +112,8 @@ export function PlaylistSelector({
           検索 ✥ 攻殻音響
         </div>
         <div className="text-xl text-soul-green mb-2 lowercase tracking-tight flex items-center">
-          <style>{`
-            @keyframes blink-cursor {
-              0%, 100% { opacity: 1; }
-              50% { opacity: 0; }
-            }
-            .blink-cursor {
-              animation: blink-cursor 1s step-end infinite;
-            }
-          `}</style>
           <MatrixText text={t("loading.decryptingPlaylist")} />
-          <span className="ml-2 w-2.5 h-5 bg-soul-green inline-block blink-cursor"></span>
+          <span className="ml-2 w-2.5 h-5 bg-soul-green inline-block blink-cursor" />
         </div>
         <p className="text-xs text-app-text-muted lowercase tracking-widest mt-2">
           {t("sidebar.searching")}

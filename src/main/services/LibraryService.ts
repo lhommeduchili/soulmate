@@ -1,30 +1,28 @@
 import { existsSync } from "fs";
 import { join } from "path";
-import { Track } from "../../shared/types";
-import { buildTargetFilePath, sanitizeFilename } from "./MetadataService";
+import { Track, TrackLibraryStatus } from "../../shared/types";
+import {
+  buildTargetFilePath,
+  formatTrackArtists,
+  sanitizeFilename,
+} from "../utils/filePaths";
 import log from "../utils/logger";
 
-export interface TrackLibraryStatus {
-  inLibrary: boolean;
-  filePath?: string;
-}
+export type { TrackLibraryStatus };
+
+const SUPPORTED_LIBRARY_EXTENSIONS = ["flac", "mp3", "wav", "aiff"] as const;
 
 export class LibraryService {
   /**
    * Scans the configured download directory to see if an audio file matching
-   * the given track already exists on disk (checking FLAC, MP3, and organized subdirectories).
+   * the given track already exists on disk (checking FLAC, MP3, WAV, AIFF and organized subdirectories).
    */
   findTrackInLibrary(track: Track, downloadDir: string): string | null {
     if (!downloadDir || !existsSync(downloadDir)) {
       return null;
     }
 
-    const primaryArtist =
-      track.artists && track.artists.length > 0
-        ? track.artists.map((a) => a.name).join(", ")
-        : "Unknown Artist";
-
-    const sanitizedArtist = sanitizeFilename(primaryArtist);
+    const sanitizedArtist = sanitizeFilename(formatTrackArtists(track));
     const sanitizedTitle = sanitizeFilename(track.name || "Unknown Track");
     const albumName = track.album?.name?.trim();
     const hasValidAlbum =
@@ -32,9 +30,7 @@ export class LibraryService {
       albumName.toLowerCase() !== "unknown" &&
       albumName.length > 0;
 
-    const extensions = ["flac", "mp3", "wav", "aiff"];
-
-    for (const ext of extensions) {
+    for (const ext of SUPPORTED_LIBRARY_EXTENSIONS) {
       // 1. Standard buildTargetFilePath with album and track number if applicable
       const targetPath = buildTargetFilePath({
         downloadDir,

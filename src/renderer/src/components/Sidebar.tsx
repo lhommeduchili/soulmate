@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import logo from "../assets/logo.png";
 import { MatrixText } from "./MatrixText";
 import { useQueue } from "../hooks/useQueue";
@@ -6,6 +6,11 @@ import { useI18n } from "../context/I18nContext";
 import { useAudioPlayer } from "../context/AudioPlayerContext";
 import { PeerSelectionModal } from "./PeerSelectionModal";
 import { DownloadItem } from "../../../shared/types";
+import {
+  formatAudioSpecBadge,
+  formatAudioSpecTitle,
+  formatCamelotBadge,
+} from "../utils/formatBadges";
 
 const ASCII_METER_LENGTH = 240;
 const EMPTY_METER = "░".repeat(ASCII_METER_LENGTH);
@@ -19,11 +24,14 @@ export function Sidebar(): JSX.Element {
   const [isDeleting, setIsDeleting] = useState(false);
   const [cursorVisible, setCursorVisible] = useState(true);
 
-  const phrases = [
-    t("sidebar.footer.madeWithLove"),
-    t("sidebar.footer.byTeam"),
-    t("sidebar.footer.coffee"),
-  ];
+  const phrases = useMemo(
+    () => [
+      t("sidebar.footer.madeWithLove"),
+      t("sidebar.footer.byTeam"),
+      t("sidebar.footer.coffee"),
+    ],
+    [t],
+  );
   const TYPING_SPEED = 100;
   const DELETING_SPEED = 50;
   const PAUSE_DURATION = 2000;
@@ -41,7 +49,7 @@ export function Sidebar(): JSX.Element {
   }, [locale]);
 
   useEffect(() => {
-    let timer: NodeJS.Timeout;
+    let timer: ReturnType<typeof setTimeout>;
     const handleTyping = () => {
       const currentPhrase = phrases[phraseIndex];
       if (isDeleting) {
@@ -63,7 +71,7 @@ export function Sidebar(): JSX.Element {
       isDeleting ? DELETING_SPEED : TYPING_SPEED,
     );
     return () => clearTimeout(timer);
-  }, [footerText, isDeleting, phraseIndex, locale]);
+  }, [footerText, isDeleting, phraseIndex, phrases]);
 
   const handleFooterClick = () => {
     window.open("https://buymeacoffee.com/lhommeduchili", "_blank");
@@ -666,23 +674,13 @@ export function Sidebar(): JSX.Element {
                             {item.formatInfo && (
                               <span
                                 data-testid={`format-badge-${item.id}`}
-                                title={
-                                  item.formatInfo.format === "FLAC"
-                                    ? `${item.formatInfo.bitDepth}-bit / ${(item.formatInfo.sampleRate / 1000).toFixed(item.formatInfo.sampleRate % 1000 === 0 ? 0 : 1)}kHz FLAC`
-                                    : `${item.formatInfo.bitrate} kbps MP3`
-                                }
-                                aria-label={
-                                  item.formatInfo.format === "FLAC"
-                                    ? `${item.formatInfo.bitDepth}-bit / ${(item.formatInfo.sampleRate / 1000).toFixed(item.formatInfo.sampleRate % 1000 === 0 ? 0 : 1)}kHz FLAC`
-                                    : `${item.formatInfo.bitrate} kbps MP3`
-                                }
+                                title={formatAudioSpecTitle(item.formatInfo)}
+                                aria-label={formatAudioSpecTitle(
+                                  item.formatInfo,
+                                )}
                                 className="px-1 py-0.2 rounded-none text-[8px] font-semibold border border-soul-green/50 bg-soul-green/5 text-soul-green shrink-0 uppercase"
                               >
-                                {item.formatInfo.format === "FLAC"
-                                  ? `[${item.formatInfo.bitDepth || 16}-BIT / ${(item.formatInfo.sampleRate / 1000).toFixed(item.formatInfo.sampleRate % 1000 === 0 ? 0 : 1)}kHz]`
-                                  : item.formatInfo.isVbr
-                                    ? `[VBR ~${item.formatInfo.bitrate}K]`
-                                    : `[${item.formatInfo.bitrate} KBPS]`}
+                                {formatAudioSpecBadge(item.formatInfo)}
                               </span>
                             )}
                             {/* Camelot Key / BPM Badge */}
@@ -700,12 +698,7 @@ export function Sidebar(): JSX.Element {
                                 })}
                                 className="px-1 py-0.2 rounded-none text-[8px] font-semibold border border-soul-cyan/40 bg-soul-cyan/5 text-soul-cyan shrink-0 uppercase"
                               >
-                                {item.formatInfo.camelotKey &&
-                                item.formatInfo.bpm
-                                  ? `[${item.formatInfo.camelotKey} / ${item.formatInfo.bpm} BPM]`
-                                  : item.formatInfo.camelotKey
-                                    ? `[${item.formatInfo.camelotKey}]`
-                                    : `[${item.formatInfo.bpm} BPM]`}
+                                {formatCamelotBadge(item.formatInfo)}
                               </span>
                             )}
                             {/* Fake Lossless Transcode Warning Badge */}

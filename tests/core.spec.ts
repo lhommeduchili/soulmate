@@ -3,20 +3,18 @@ import {
   expect,
   _electron as electron,
   ElectronApplication,
-  Page,
 } from "@playwright/test";
 import { join } from "path";
 import * as fs from "fs";
 
 test.describe("Core & Queue", () => {
   let app: ElectronApplication;
-  let page: Page;
 
   test.beforeEach(async () => {
     app = await electron.launch({
       args: [join(__dirname, "../out/main/index.js")],
     });
-    page = await app.firstWindow();
+    await app.firstWindow();
   });
 
   test.afterEach(async () => {

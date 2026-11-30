@@ -27,6 +27,14 @@
 
 ## completed
 
+### phase 20: architectural audit, strict type-safety & codebase hardening (`v2.1.1`)
+
+- [x] pruned tracked debug dumps, obsolete prototype scripts, and 6 unused npm dependencies (84 transitive packages), relocated `playlist_dump.html` to `src/main/utils/__fixtures__/`, hardened `scripts/afterSign.js` & `scripts/download-binaries.ts`, and added `.prettierignore`.
+- [x] enforced `noImplicitAny: true`, `noUnusedLocals: true`, `noUnusedParameters: true`, `noImplicitReturns: true`, `noFallthroughCasesInSwitch: true`, and `@typescript-eslint/no-explicit-any: "error"` across `src/`, `scripts/`, `**/*.spec.ts`, and `tests/`.
+- [x] unified preload and renderer `window.api` declarations into `src/shared/api.ts` (`SoulmateApi`) and completed Zod validation schemas in `src/shared/schemas.ts` (including `is_soundcloud` & `is_bandcamp` retention).
+- [x] decomposed `src/main/index.ts` into domain MVC controllers (`src/main/ipc/`), extracted `src/main/utils/filePaths.ts` & `src/main/config/env.ts`, fixed `AudioInspection` hinted-buffer Camelot/BPM extraction, closed `SlskdClient` SQLite handles in `finally`, hardened `YoutubeService` SSRF checks and `QueueService` polling lifecycle, and deduplicated `spotifyParser.ts`.
+- [x] extracted `useModalFocusTrap.ts` and `formatBadges.ts` in renderer, stabilized `AudioPlayerContext.tsx` across locale switches, deduplicated `useLibrary.ts` and `PlaylistReview.tsx` workflows, and verified 277 unit tests + 56 E2E tests with zero UX/UI changes.
+
 ### phase 19: cyber-izakaya / ghost in the shell brand identity & optical contour system
 
 - [x] bundled offline CSP-compliant `Shojumaru` (Latin + Latin-Ext) and `Reggae One` CJK seal `.woff2` fonts (`src/renderer/src/assets/fonts/`).

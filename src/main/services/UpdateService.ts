@@ -1,23 +1,11 @@
 import { BrowserWindow, app } from "electron";
 import { is } from "@electron-toolkit/utils";
+import type { AppUpdater } from "electron-updater";
 import log from "../utils/logger";
+import { isTestEnvironment } from "../config/env";
+import { UpdateState, UpdateStatus } from "../../shared/types";
 
-export type UpdateState =
-  | "idle"
-  | "checking"
-  | "available"
-  | "downloading"
-  | "downloaded"
-  | "up-to-date"
-  | "error";
-
-export interface UpdateStatus {
-  status: UpdateState;
-  version?: string;
-  releaseNotes?: string;
-  progress?: number;
-  error?: string;
-}
+export type { UpdateState, UpdateStatus };
 
 export class UpdateService {
   private currentStatus: UpdateStatus = {
@@ -25,8 +13,7 @@ export class UpdateService {
   };
   private listeners: ((status: UpdateStatus) => void)[] = [];
   private isConfigured = false;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private autoUpdaterInstance: any = null;
+  private autoUpdaterInstance: AppUpdater | null = null;
 
   constructor() {
     this.currentStatus.version = this.getAppVersion();
@@ -41,16 +28,14 @@ export class UpdateService {
     } catch {
       // In non-electron testing environments
     }
-    return "2.0.0";
+    return "2.1.1";
   }
 
   private isDevOrTest(): boolean {
     return (
       is.dev ||
-      process.env.NODE_ENV === "test" ||
-      process.env.TEST_USER_DATA_DIR !== undefined ||
-      process.env.SOULMATE_DISABLE_UPDATES === "true" ||
-      process.env.VITEST !== undefined
+      isTestEnvironment() ||
+      process.env.SOULMATE_DISABLE_UPDATES === "true"
     );
   }
 

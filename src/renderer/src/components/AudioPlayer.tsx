@@ -1,6 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useAudioPlayer } from "../context/AudioPlayerContext";
 import { useI18n } from "../context/I18nContext";
+import {
+  formatAudioSpecBadge,
+  formatCamelotBadge,
+} from "../utils/formatBadges";
 
 function formatTime(seconds: number): string {
   if (isNaN(seconds) || seconds < 0) return "00:00";
@@ -87,11 +91,7 @@ export function AudioPlayer(): JSX.Element | null {
                 data-testid="player-format-badge"
                 className="px-1 py-0.2 rounded-none text-[8px] font-semibold border border-soul-green/50 bg-soul-green/5 text-soul-green shrink-0 uppercase"
               >
-                {currentTrack.formatInfo.format === "FLAC"
-                  ? `[${currentTrack.formatInfo.bitDepth || 16}-BIT / ${(currentTrack.formatInfo.sampleRate / 1000).toFixed(currentTrack.formatInfo.sampleRate % 1000 === 0 ? 0 : 1)}kHz]`
-                  : currentTrack.formatInfo.isVbr
-                    ? `[VBR ~${currentTrack.formatInfo.bitrate}K]`
-                    : `[${currentTrack.formatInfo.bitrate} KBPS]`}
+                {formatAudioSpecBadge(currentTrack.formatInfo)}
               </span>
             )}
             {(currentTrack.formatInfo?.camelotKey ||
@@ -108,12 +108,7 @@ export function AudioPlayer(): JSX.Element | null {
                 })}
                 className="px-1 py-0.2 rounded-none text-[8px] font-semibold border border-soul-cyan/40 bg-soul-cyan/5 text-soul-cyan shrink-0 uppercase"
               >
-                {currentTrack.formatInfo.camelotKey &&
-                currentTrack.formatInfo.bpm
-                  ? `[${currentTrack.formatInfo.camelotKey} / ${currentTrack.formatInfo.bpm} BPM]`
-                  : currentTrack.formatInfo.camelotKey
-                    ? `[${currentTrack.formatInfo.camelotKey}]`
-                    : `[${currentTrack.formatInfo.bpm} BPM]`}
+                {formatCamelotBadge(currentTrack.formatInfo)}
               </span>
             )}
             {currentTrack.formatInfo?.integrity === "suspect_transcode" && (

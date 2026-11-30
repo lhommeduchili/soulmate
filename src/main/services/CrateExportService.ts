@@ -1,14 +1,20 @@
 import { join, extname } from "path";
 import { mkdirSync, writeFileSync, existsSync, statSync } from "fs";
-import { shell } from "electron";
-import { Track } from "../../shared/types";
-import { sanitizeFilename, buildTargetFilePath } from "./MetadataService";
+import { ExportCrateResult, Track } from "../../shared/types";
+import {
+  buildTargetFilePath,
+  formatTrackArtists,
+  revealFileInFolderIfAllowed,
+  sanitizeFilename,
+} from "../utils/filePaths";
 import { LibraryService } from "./LibraryService";
 import log from "../utils/logger";
 import {
   isPathWithinDirectory,
   sanitizeExportFileName,
 } from "../utils/security";
+
+export type { ExportCrateResult };
 
 export interface GenerateRekordboxXmlOptions {
   playlistName: string;
@@ -34,12 +40,6 @@ export interface ExportCrateOptions {
   downloadDir: string;
   reveal?: boolean;
   fileName?: string;
-}
-
-export interface ExportCrateResult {
-  filePath: string;
-  success: boolean;
-  trackCount: number;
 }
 
 /**
@@ -74,7 +74,6 @@ export function pathToTraktorLocation(filePath: string): {
   let volume = "/";
   let pathWithoutVolume = dirPath;
 
-  // Check Windows drive letter like C:
   if (/^[a-zA-Z]:/.test(dirPath)) {
     volume = dirPath.slice(0, 2);
     pathWithoutVolume = dirPath.slice(2);
@@ -99,7 +98,6 @@ export function pathToRekordboxUri(filePath: string): string {
   const normalized = filePath.replace(/\\/g, "/");
   const parts = normalized.split("/");
   const encodedParts = parts.map((part, idx) => {
-    // Preserve Windows drive letters like C:
     if (idx === 0 && /^[a-zA-Z]:$/.test(part)) {
       return part;
     }
@@ -136,6 +134,14 @@ export function createTlvBlock(tag: string, value: Buffer): Buffer {
   return Buffer.concat([tagBuf, lenBuf, value]);
 }
 
+function decodeUtf16Be(buffer: Buffer): string {
+  let str = "";
+  for (let i = 0; i < buffer.length; i += 2) {
+    str += String.fromCharCode(buffer.readUInt16BE(i));
+  }
+  return str;
+}
+
 /**
  * Parses a Serato .crate binary buffer back into version and track paths.
  */
@@ -157,13 +163,8 @@ export function parseSeratoCrate(buffer: Buffer): {
     offset += length;
 
     if (tag === "vrsn") {
-      let str = "";
-      for (let i = 0; i < valueBuf.length; i += 2) {
-        str += String.fromCharCode(valueBuf.readUInt16BE(i));
-      }
-      version = str;
+      version = decodeUtf16Be(valueBuf);
     } else if (tag === "otrk") {
-      // Parse nested ptrk
       let innerOffset = 0;
       while (innerOffset + 8 <= valueBuf.length) {
         const innerTag = valueBuf.toString(
@@ -182,17 +183,22 @@ export function parseSeratoCrate(buffer: Buffer): {
         innerOffset += innerLength;
 
         if (innerTag === "ptrk") {
-          let pathStr = "";
-          for (let j = 0; j < innerVal.length; j += 2) {
-            pathStr += String.fromCharCode(innerVal.readUInt16BE(j));
-          }
-          trackPaths.push(pathStr);
+          trackPaths.push(decodeUtf16Be(innerVal));
         }
       }
     }
   }
 
   return { version, trackPaths };
+}
+
+function getSafeFileSize(audioPath: string): number {
+  if (!existsSync(audioPath)) return 0;
+  try {
+    return statSync(audioPath).size;
+  } catch {
+    return 0;
+  }
 }
 
 export class CrateExportService {
@@ -206,16 +212,11 @@ export class CrateExportService {
    * Resolves the verified or DJ-standard target filesystem path for a track.
    */
   resolveTrackPath(track: Track, downloadDir: string): string {
-    const possibleTrack = track as Track & {
-      targetPath?: string;
-      filePath?: string;
-    };
-
-    if (possibleTrack.targetPath && existsSync(possibleTrack.targetPath)) {
-      return possibleTrack.targetPath;
+    if (track.targetPath && existsSync(track.targetPath)) {
+      return track.targetPath;
     }
-    if (possibleTrack.filePath && existsSync(possibleTrack.filePath)) {
-      return possibleTrack.filePath;
+    if (track.filePath && existsSync(track.filePath)) {
+      return track.filePath;
     }
 
     const inLib = this.libraryService.findTrackInLibrary(track, downloadDir);
@@ -228,6 +229,56 @@ export class CrateExportService {
       trackNumber: track.track_number,
       year: track.year,
     });
+  }
+
+  private writeAndRevealExport(options: {
+    downloadDir: string;
+    fileName: string | undefined;
+    fallbackFileName: string;
+    expectedExt: string;
+    payload: string | Buffer;
+    trackCount: number;
+    reveal: boolean;
+    label: string;
+  }): ExportCrateResult {
+    const {
+      downloadDir,
+      fileName,
+      fallbackFileName,
+      expectedExt,
+      payload,
+      trackCount,
+      reveal,
+      label,
+    } = options;
+
+    mkdirSync(downloadDir, { recursive: true });
+    const safeFileName = sanitizeExportFileName(
+      fileName,
+      fallbackFileName,
+      expectedExt,
+    );
+    const filePath = join(downloadDir, safeFileName);
+    if (!isPathWithinDirectory(filePath, downloadDir)) {
+      throw new Error("Invalid export file path");
+    }
+
+    if (typeof payload === "string") {
+      writeFileSync(filePath, payload, "utf-8");
+    } else {
+      writeFileSync(filePath, payload);
+    }
+    log.info(`[CrateExportService] Exported ${label} to: ${filePath}`);
+
+    if (reveal) {
+      revealFileInFolderIfAllowed(filePath, "CrateExportService");
+    }
+
+    return {
+      filePath,
+      success: true,
+      trackCount,
+    };
   }
 
   /**
@@ -246,22 +297,13 @@ export class CrateExportService {
       const location = pathToRekordboxUri(audioPath);
 
       const title = track.name || "Unknown Track";
-      const artist =
-        track.artists && track.artists.length > 0
-          ? track.artists.map((a) => a.name).join(", ")
-          : "Unknown Artist";
+      const artist = formatTrackArtists(track);
       const album = track.album?.name || "";
       const durationSec =
         track.duration_ms && track.duration_ms > 0
           ? Math.round(track.duration_ms / 1000)
           : 0;
-
-      let fileSize = 0;
-      if (existsSync(audioPath)) {
-        try {
-          fileSize = statSync(audioPath).size;
-        } catch {}
-      }
+      const fileSize = getSafeFileSize(audioPath);
 
       const isFlac =
         track.formatInfo?.format === "FLAC" ||
@@ -307,7 +349,6 @@ export class CrateExportService {
   serializeSeratoCrate(options: SerializeSeratoCrateOptions): Buffer {
     const { tracks, downloadDir } = options;
 
-    // Header block: vrsn -> 1.0/Serato ScratchLive Crate
     const versionStr = "1.0/Serato ScratchLive Crate";
     const vrsnVal = stringToUtf16Be(versionStr);
     const vrsnBlock = createTlvBlock("vrsn", vrsnVal);
@@ -318,7 +359,6 @@ export class CrateExportService {
       const audioPath = this.resolveTrackPath(track, downloadDir);
       let seratoPath = audioPath.replace(/\\/g, "/");
 
-      // Serato expects path relative to drive root without leading slash or drive letter
       if (/^[a-zA-Z]:\/?/.test(seratoPath)) {
         seratoPath = seratoPath.replace(/^[a-zA-Z]:\/?/, "");
       }
@@ -345,48 +385,22 @@ export class CrateExportService {
       fileName = "rekordbox.xml",
     } = options;
 
-    mkdirSync(downloadDir, { recursive: true });
-    const safeFileName = sanitizeExportFileName(
-      fileName,
-      "rekordbox.xml",
-      ".xml",
-    );
-    const filePath = join(downloadDir, safeFileName);
-    if (!isPathWithinDirectory(filePath, downloadDir)) {
-      throw new Error("Invalid export file path");
-    }
     const content = this.generateRekordboxXml({
       playlistName,
       tracks,
       downloadDir,
     });
 
-    writeFileSync(filePath, content, "utf-8");
-    log.info(`[CrateExportService] Exported Rekordbox XML to: ${filePath}`);
-
-    const isTest =
-      process.env.NODE_ENV === "test" ||
-      Boolean(process.env.PLAYWRIGHT_TEST) ||
-      Boolean(process.env.TEST_USER_DATA_DIR);
-
-    if (reveal && !isTest) {
-      try {
-        if (existsSync(filePath)) {
-          shell.showItemInFolder(filePath);
-        }
-      } catch (err) {
-        log.warn(
-          `[CrateExportService] Failed to reveal Rekordbox XML in folder: ${filePath}`,
-          err,
-        );
-      }
-    }
-
-    return {
-      filePath,
-      success: true,
+    return this.writeAndRevealExport({
+      downloadDir,
+      fileName,
+      fallbackFileName: "rekordbox.xml",
+      expectedExt: ".xml",
+      payload: content,
       trackCount: tracks.length,
-    };
+      reveal,
+      label: "Rekordbox XML",
+    });
   }
 
   /**
@@ -396,49 +410,23 @@ export class CrateExportService {
     const { playlistName, tracks, downloadDir, reveal = false } = options;
     const sanitizedName = sanitizeFilename(playlistName) || "Soulmate Playlist";
     const defaultName = `${sanitizedName}.crate`;
-    const safeFileName = sanitizeExportFileName(
-      options.fileName,
-      defaultName,
-      ".crate",
-    );
 
-    mkdirSync(downloadDir, { recursive: true });
-    const filePath = join(downloadDir, safeFileName);
-    if (!isPathWithinDirectory(filePath, downloadDir)) {
-      throw new Error("Invalid export file path");
-    }
     const buffer = this.serializeSeratoCrate({
       playlistName,
       tracks,
       downloadDir,
     });
 
-    writeFileSync(filePath, buffer);
-    log.info(`[CrateExportService] Exported Serato subcrate to: ${filePath}`);
-
-    const isTest =
-      process.env.NODE_ENV === "test" ||
-      Boolean(process.env.PLAYWRIGHT_TEST) ||
-      Boolean(process.env.TEST_USER_DATA_DIR);
-
-    if (reveal && !isTest) {
-      try {
-        if (existsSync(filePath)) {
-          shell.showItemInFolder(filePath);
-        }
-      } catch (err) {
-        log.warn(
-          `[CrateExportService] Failed to reveal Serato crate in folder: ${filePath}`,
-          err,
-        );
-      }
-    }
-
-    return {
-      filePath,
-      success: true,
+    return this.writeAndRevealExport({
+      downloadDir,
+      fileName: options.fileName,
+      fallbackFileName: defaultName,
+      expectedExt: ".crate",
+      payload: buffer,
       trackCount: tracks.length,
-    };
+      reveal,
+      label: "Serato subcrate",
+    });
   }
 
   /**
@@ -460,23 +448,14 @@ export class CrateExportService {
       const loc = pathToTraktorLocation(audioPath);
 
       const title = track.name || "Unknown Track";
-      const artist =
-        track.artists && track.artists.length > 0
-          ? track.artists.map((a) => a.name).join(", ")
-          : "Unknown Artist";
+      const artist = formatTrackArtists(track);
       const album = track.album?.name || "";
       const trackNumber = String(track.track_number || index + 1);
       const durationSec =
         track.duration_ms && track.duration_ms > 0
           ? Math.round(track.duration_ms / 1000)
           : 0;
-
-      let fileSize = 0;
-      if (existsSync(audioPath)) {
-        try {
-          fileSize = statSync(audioPath).size;
-        } catch {}
-      }
+      const fileSize = getSafeFileSize(audioPath);
 
       const isFlac =
         track.formatInfo?.format === "FLAC" ||
@@ -553,47 +532,21 @@ export class CrateExportService {
       fileName = "collection.nml",
     } = options;
 
-    mkdirSync(downloadDir, { recursive: true });
-    const safeFileName = sanitizeExportFileName(
-      fileName,
-      "collection.nml",
-      ".nml",
-    );
-    const filePath = join(downloadDir, safeFileName);
-    if (!isPathWithinDirectory(filePath, downloadDir)) {
-      throw new Error("Invalid export file path");
-    }
     const content = this.generateTraktorNml({
       playlistName,
       tracks,
       downloadDir,
     });
 
-    writeFileSync(filePath, content, "utf-8");
-    log.info(`[CrateExportService] Exported Traktor NML to: ${filePath}`);
-
-    const isTest =
-      process.env.NODE_ENV === "test" ||
-      Boolean(process.env.PLAYWRIGHT_TEST) ||
-      Boolean(process.env.TEST_USER_DATA_DIR);
-
-    if (reveal && !isTest) {
-      try {
-        if (existsSync(filePath)) {
-          shell.showItemInFolder(filePath);
-        }
-      } catch (err) {
-        log.warn(
-          `[CrateExportService] Failed to reveal Traktor NML in folder: ${filePath}`,
-          err,
-        );
-      }
-    }
-
-    return {
-      filePath,
-      success: true,
+    return this.writeAndRevealExport({
+      downloadDir,
+      fileName,
+      fallbackFileName: "collection.nml",
+      expectedExt: ".nml",
+      payload: content,
       trackCount: tracks.length,
-    };
+      reveal,
+      label: "Traktor NML",
+    });
   }
 }

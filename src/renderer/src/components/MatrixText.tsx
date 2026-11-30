@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 
+const MATRIX_GLYPHS = "abcdefghijklmnopqrstuvwxyz0123456789$#@%&";
+
 export function MatrixText({
   text,
   delay = 0,
@@ -9,12 +11,11 @@ export function MatrixText({
 }): JSX.Element {
   const finalText = text.toLowerCase();
   const [display, setDisplay] = useState("");
-  const chars = "abcdefghijklmnopqrstuvwxyz0123456789$#@%&";
 
   useEffect(() => {
-    let timeout: NodeJS.Timeout;
+    let timeout: ReturnType<typeof setTimeout>;
     let frame = 0;
-    const totalFrames = 20; // How long the animation lasts
+    const totalFrames = 20;
 
     const animate = () => {
       if (frame > totalFrames) {
@@ -26,7 +27,9 @@ export function MatrixText({
         .split("")
         .map((char, i) => {
           if (frame > (i % 5) * 2 + 10) return char;
-          return chars[Math.floor(Math.random() * chars.length)];
+          return MATRIX_GLYPHS[
+            Math.floor(Math.random() * MATRIX_GLYPHS.length)
+          ];
         })
         .join("");
 

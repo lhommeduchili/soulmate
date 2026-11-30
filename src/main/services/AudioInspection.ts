@@ -1,21 +1,12 @@
 import { existsSync, openSync, readSync, closeSync } from "fs";
+import { extname } from "path";
 import log from "../utils/logger";
 
 import NodeID3 from "node-id3";
+import { FormatInfo } from "../../shared/types";
 import { readFlacTags } from "./MetadataService";
 
-export interface AudioFormatInfo {
-  format: "FLAC" | "MP3";
-  sampleRate: number;
-  bitDepth?: number;
-  bitrate?: number;
-  channels?: number;
-  isVbr?: boolean;
-  bpm?: number;
-  camelotKey?: string;
-  integrity?: "genuine" | "suspect_transcode" | "unverified";
-  cutoffFrequency?: number;
-}
+export type AudioFormatInfo = Omit<FormatInfo, "replayGain">;
 
 const CAMELOT_MINOR_MAP: Record<string, string> = {
   ABM: "1A",
@@ -338,19 +329,20 @@ export function inspectAudioBuffer(
   buffer: Buffer,
   hintExtension?: string,
 ): AudioFormatInfo | null {
+  let info: AudioFormatInfo | null = null;
+
   if (hintExtension) {
     const ext = hintExtension.toLowerCase().replace(/^\./, "");
     if (ext === "flac") {
-      const flac = inspectFlacHeader(buffer);
-      if (flac) return flac;
+      info = inspectFlacHeader(buffer);
     } else if (ext === "mp3") {
-      const mp3 = inspectMp3Header(buffer);
-      if (mp3) return mp3;
+      info = inspectMp3Header(buffer);
     }
   }
 
-  // Auto-detect based on stream header
-  const info = inspectFlacHeader(buffer) || inspectMp3Header(buffer);
+  if (!info) {
+    info = inspectFlacHeader(buffer) || inspectMp3Header(buffer);
+  }
   if (!info) return null;
 
   try {
@@ -400,7 +392,7 @@ export async function inspectAudioFile(
 
     if (bytesRead === 0) return null;
     const slice = buffer.subarray(0, bytesRead);
-    const info = inspectAudioBuffer(slice, filePath);
+    const info = inspectAudioBuffer(slice, extname(filePath));
     if (!info) return null;
 
     // Further enrich from disk file if tags were not fully in the first 64KB

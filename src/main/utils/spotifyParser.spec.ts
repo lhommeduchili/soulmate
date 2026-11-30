@@ -15,7 +15,10 @@ import {
 describe("spotifyParser", () => {
   describe("parseOpenPageHtml", () => {
     it("parses real playlist_dump.html fixture correctly", () => {
-      const dumpPath = path.resolve(__dirname, "../../../playlist_dump.html");
+      const dumpPath = path.resolve(
+        __dirname,
+        "./__fixtures__/playlist_dump.html",
+      );
       const html = fs.readFileSync(dumpPath, "utf-8");
 
       const result = parseOpenPageHtml(html, "37i9dQZF1DXcBWIGoYBM5M");

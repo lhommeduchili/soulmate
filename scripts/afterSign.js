@@ -1,6 +1,29 @@
-require("dotenv").config();
 const { execFileSync } = require("child_process");
+const fs = require("fs");
 const path = require("path");
+
+function loadDotEnvIfPresent() {
+  const envPath = path.resolve(__dirname, "../.env");
+  if (!fs.existsSync(envPath)) return;
+
+  const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eqIndex = line.indexOf("=");
+    if (eqIndex <= 0) continue;
+    const key = line.slice(0, eqIndex).trim();
+    const val = line
+      .slice(eqIndex + 1)
+      .trim()
+      .replace(/^['"]|['"]$/g, "");
+    if (key && process.env[key] === undefined) {
+      process.env[key] = val;
+    }
+  }
+}
+
+loadDotEnvIfPresent();
 
 exports.default = async function afterSign(context) {
   const { electronPlatformName, appOutDir } = context;
@@ -48,10 +71,7 @@ exports.default = async function afterSign(context) {
   } catch (error) {
     console.error(
       `  ✗ Ad-hoc deep signing failed for ${appName}:`,
-      error.message,
+      error instanceof Error ? error.message : String(error),
     );
-    // Non-fatal: electron-builder already applied ad-hoc via identity: "-"
-    // on the outer bundle. Nested binaries may lack signatures, but the
-    // app should still launch.
   }
 };

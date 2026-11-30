@@ -4,8 +4,8 @@
 
 the application uses an **electron main process** as the central controller, orchestrating communication between the sandboxed react renderer and backend services over zod-validated ipc.
 
-- **frontend (renderer):** react + vite + typescript in a sandboxed `BrowserWindow` (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`). communicates exclusively through the scoped `window.api` preload bridge.
-- **controller (main ipc):** `ipcMain.handle` handlers in `src/main/index.ts`, validating every payload with `zod` schemas (`src/shared/schemas.ts`, `src/shared/preferences.ts`).
+- **frontend (renderer):** react + vite + typescript in a sandboxed `BrowserWindow` (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`). communicates exclusively through the scoped `window.api` preload bridge (`SoulmateApi` in `src/shared/api.ts`).
+- **controller (main ipc):** modular `ipcMain.handle` controllers in `src/main/ipc/` (`ingestionHandlers.ts`, `queueHandlers.ts`, `systemHandlers.ts`) registered by `src/main/index.ts`, validating every payload with `zod` schemas (`src/shared/schemas.ts`, `src/shared/preferences.ts`).
 - **model / services (`src/main/services/`):**
   - `SlskdService`: manages the bundled `slskd` daemon lifecycle, loopback-only config (`127.0.0.1`, `0600` permissions, 256-bit api key), and zero-shell zombie cleanup (`execFile`/`execFileSync`).
   - `SlskdClient`: typed loopback http client (`127.0.0.1`) for `slskd` api v0 with sqlite `search.db` fallback.
@@ -15,7 +15,7 @@ the application uses an **electron main process** as the central controller, orc
   - `MetadataService`: native flac vorbis comment + picture injection, mp3 id3v2 tagging, replaygain 2.0 / ebu r128 loudness tags, and atomic dj folder organization.
   - `LibraryService`, `PlaylistExportService`, `CrateExportService`: local duplicate detection and exports for `.m3u8`, pioneer rekordbox xml, serato `.crate` binary subcrates, and native instruments traktor pro `.nml`.
   - `UpdateService`: silent background updates from github releases via `electron-updater`.
-- **security & errors (`src/main/utils/`):** `security.ts` (ssrf guards, symlink-safe path containment, `safeStorage` credential encryption), `AppError.ts` (path/credential-redacting ipc errors), and `logger.ts` (`electron-log`).
+- **security, paths & errors (`src/main/utils/`):** `security.ts` (ssrf guards, symlink-safe path containment, `safeStorage` credential encryption), `filePaths.ts` (unicode-safe filename sanitization and dj directory hierarchy), `AppError.ts` (path/credential-redacting ipc errors), and `logger.ts` (`electron-log`).
 
 ## 2. bundled daemon (`slskd`)
 

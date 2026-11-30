@@ -4,20 +4,13 @@ import { UpdateStatus } from "../../../shared/types";
 import { useI18n } from "../context/I18nContext";
 import { usePreferences } from "../hooks/usePreferences";
 import { useSpotifyAuthContext } from "../context/SpotifyAuthContext";
+import { useModalFocusTrap } from "../hooks/useModalFocusTrap";
 import { FormatSelector } from "./FormatSelector";
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
 }
-
-const focusableSelector = [
-  'button:not([disabled]):not([tabindex="-1"])',
-  'select:not([disabled]):not([tabindex="-1"])',
-  'input:not([disabled]):not([tabindex="-1"])',
-  'textarea:not([disabled]):not([tabindex="-1"])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(", ");
 
 export function SettingsModal({ isOpen, onClose }: Props): JSX.Element | null {
   const { t } = useI18n();
@@ -32,7 +25,19 @@ export function SettingsModal({ isOpen, onClose }: Props): JSX.Element | null {
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useModalFocusTrap({
+    isOpen,
+    dialogRef,
+    initialFocusRef: closeButtonRef,
+    onClose,
+  });
+
+  useEffect(() => {
+    if (isOpen) {
+      setIsDirChanged(false);
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || !window.api?.update) return;
@@ -71,67 +76,6 @@ export function SettingsModal({ isOpen, onClose }: Props): JSX.Element | null {
     ],
     [t],
   );
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    setIsDirChanged(false);
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-
-    const timer = window.setTimeout(() => {
-      closeButtonRef.current?.focus();
-    }, 0);
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (!dialogRef.current) {
-        return;
-      }
-
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-
-      if (event.key !== "Tab") {
-        return;
-      }
-
-      const focusableElements = Array.from(
-        dialogRef.current.querySelectorAll<HTMLElement>(focusableSelector),
-      ).filter((element) => !element.hasAttribute("disabled"));
-
-      if (focusableElements.length === 0) {
-        event.preventDefault();
-        return;
-      }
-
-      const firstElement = focusableElements[0];
-      const lastElement = focusableElements[focusableElements.length - 1];
-      const activeElement = document.activeElement;
-
-      if (event.shiftKey && activeElement === firstElement) {
-        event.preventDefault();
-        lastElement.focus();
-      } else if (!event.shiftKey && activeElement === lastElement) {
-        event.preventDefault();
-        firstElement.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("keydown", handleKeyDown);
-      previousFocusRef.current?.focus();
-    };
-  }, [isOpen, onClose]);
 
   if (!isOpen) {
     return null;
@@ -462,7 +406,7 @@ export function SettingsModal({ isOpen, onClose }: Props): JSX.Element | null {
                   soulmate{" "}
                   {updateStatus?.version
                     ? `v${updateStatus.version}`
-                    : "v1.1.2"}
+                    : "v2.1.1"}
                 </span>
                 <span className="text-[10px] font-mono text-app-text-dim lowercase">
                   {updateStatus?.status === "downloaded"

@@ -8,7 +8,7 @@ import {
   resolve,
 } from "path";
 import { existsSync, realpathSync } from "fs";
-import { sanitizeFilename } from "../services/MetadataService";
+import { sanitizeFilename } from "./filePaths";
 
 const ENCRYPTED_PREFIX = "enc:v1:";
 

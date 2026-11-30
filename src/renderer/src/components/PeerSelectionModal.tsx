@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DownloadItem, SlskdFile } from "../../../shared/types";
 import { useI18n } from "../context/I18nContext";
+import { useModalFocusTrap } from "../hooks/useModalFocusTrap";
 
 interface Props {
   isOpen: boolean;
@@ -13,14 +14,6 @@ interface Props {
     bitRate?: number;
   }) => Promise<void>;
 }
-
-const focusableSelector = [
-  'button:not([disabled]):not([tabindex="-1"])',
-  'select:not([disabled]):not([tabindex="-1"])',
-  'input:not([disabled]):not([tabindex="-1"])',
-  'textarea:not([disabled]):not([tabindex="-1"])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(", ");
 
 function formatBytes(bytes?: number): string {
   if (!bytes || bytes <= 0) return "--";
@@ -71,12 +64,19 @@ export function PeerSelectionModal({
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   const defaultQuery = item
     ? item.customQuery?.trim() ||
       `${item.track.artists?.[0]?.name || ""} ${item.track.name}`.trim()
     : "";
+
+  useModalFocusTrap({
+    isOpen: Boolean(isOpen && item),
+    dialogRef,
+    initialFocusRef: searchInputRef,
+    initialFocusDelayMs: 50,
+    onClose,
+  });
 
   useEffect(() => {
     if (!isOpen || !item) {
@@ -87,15 +87,6 @@ export function PeerSelectionModal({
     }
 
     setQuery(defaultQuery);
-
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-
-    const timer = window.setTimeout(() => {
-      searchInputRef.current?.focus();
-    }, 50);
 
     // Trigger initial search
     setIsLoading(true);
@@ -112,55 +103,7 @@ export function PeerSelectionModal({
       .finally(() => {
         setIsLoading(false);
       });
-
-    return () => {
-      window.clearTimeout(timer);
-      if (previousFocusRef.current) {
-        previousFocusRef.current.focus();
-      }
-    };
-  }, [isOpen, item?.id, defaultQuery, t]);
-
-  // Keyboard navigation & accessibility focus trap
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (!dialogRef.current) return;
-
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-
-      if (event.key !== "Tab") return;
-
-      const focusableElements = Array.from(
-        dialogRef.current.querySelectorAll<HTMLElement>(focusableSelector),
-      ).filter((element) => !element.hasAttribute("disabled"));
-
-      if (focusableElements.length === 0) {
-        event.preventDefault();
-        return;
-      }
-
-      const firstElement = focusableElements[0];
-      const lastElement = focusableElements[focusableElements.length - 1];
-      const activeElement = document.activeElement;
-
-      if (event.shiftKey && activeElement === firstElement) {
-        event.preventDefault();
-        lastElement.focus();
-      } else if (!event.shiftKey && activeElement === lastElement) {
-        event.preventDefault();
-        firstElement.focus();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, item, defaultQuery, t]);
 
   const handleSearchSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();

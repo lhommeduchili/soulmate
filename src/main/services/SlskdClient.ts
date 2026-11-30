@@ -3,36 +3,16 @@ import { join } from "path";
 import Database from "better-sqlite3";
 import log from "../utils/logger";
 import { AppError } from "../utils/AppError";
-import { SlskdFile, SlskdStatus } from "../../shared/types";
+import {
+  SlskdSearchResponse,
+  SlskdSearchState,
+  SlskdStatus,
+} from "../../shared/types";
+
+export type { SlskdSearchResponse, SlskdSearchState };
 
 interface DbSearchRow {
   ResponsesJson: string;
-}
-
-export interface SlskdSearchResponse {
-  username?: string;
-  Username?: string;
-  hasFreeUploadSlot?: boolean;
-  HasFreeUploadSlot?: boolean;
-  uploadSpeed?: number;
-  UploadSpeed?: number;
-  queueLength?: number;
-  QueueLength?: number;
-  files?: SlskdFile[];
-  Files?: SlskdFile[];
-  fileCount?: number;
-  FileCount?: number;
-}
-
-export interface SlskdSearchState {
-  id: string;
-  Id?: string;
-  searchText?: string;
-  state?: string;
-  isComplete?: boolean;
-  fileCount?: number;
-  responseCount?: number;
-  responses?: SlskdSearchResponse[];
 }
 
 export interface SlskdDownloadTransfer {
@@ -162,8 +142,9 @@ export class SlskdClient {
   private getSearchResultsFromDb(
     searchId: string,
   ): SlskdSearchResponse[] | null {
+    let db: Database.Database | null = null;
     try {
-      const db = new Database(this.dbPath, {
+      db = new Database(this.dbPath, {
         readonly: true,
         fileMustExist: true,
       });
@@ -172,8 +153,6 @@ export class SlskdClient {
         "SELECT ResponsesJson FROM Searches WHERE Id = ?",
       );
       const row = stmt.get(searchId.toUpperCase()) as DbSearchRow | undefined;
-
-      db.close();
 
       if (row && row.ResponsesJson) {
         return JSON.parse(row.ResponsesJson) as SlskdSearchResponse[];
@@ -186,6 +165,8 @@ export class SlskdClient {
       if (errCode !== "SQLITE_CANTOPEN") {
         log.error("[SlskdClient] DB Read Error:", error);
       }
+    } finally {
+      db?.close();
     }
     return null;
   }

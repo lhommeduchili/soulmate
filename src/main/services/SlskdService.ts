@@ -1,6 +1,6 @@
 import { spawn, execFile, execFileSync, ChildProcess } from "child_process";
-import * as path from "path";
-import { join } from "path";
+import * as dgram from "dgram";
+import { dirname, join } from "path";
 import { app } from "electron";
 import * as fs from "fs";
 import * as crypto from "crypto";
@@ -12,10 +12,16 @@ import { decryptSecret, encryptSecret } from "../utils/security";
 
 export class SlskdService {
   private child: ChildProcess | null = null;
-  private preferencesService = new PreferencesService();
+  private preferencesService: PreferencesService;
 
   private port: number = 0;
   private apiKey: string = "";
+
+  constructor(
+    preferencesService: PreferencesService = new PreferencesService(),
+  ) {
+    this.preferencesService = preferencesService;
+  }
 
   private async ensureCleanSlate(): Promise<void> {
     log.info("[SlskdService] Ensuring clean slate (killing zombies)...");
@@ -146,7 +152,7 @@ directories:
     );
 
     // Explicitly resolve wwwroot path
-    const wwwRootPath = join(path.dirname(binaryPath), "wwwroot");
+    const wwwRootPath = join(dirname(binaryPath), "wwwroot");
 
     // Ensure binary is executable (macOS/Linux) and remove quarantine (macOS) without shell interpolation
     if (process.platform !== "win32") {
@@ -254,7 +260,6 @@ directories:
 
   private isUdpPortFree(port: number): Promise<boolean> {
     return new Promise((resolve) => {
-      const dgram = require("dgram");
       const socket = dgram.createSocket("udp4");
       socket.on("error", () => {
         socket.close();

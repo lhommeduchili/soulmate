@@ -1,0 +1,13 @@
+node_modules
+dist
+out
+coverage
+resources
+test-results
+playwright-report
+.husky/_
+package-lock.json
+src/main/utils/__fixtures__
+*.icns
+*.ico
+*.woff2
