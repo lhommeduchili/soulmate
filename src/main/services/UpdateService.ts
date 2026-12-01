@@ -28,7 +28,7 @@ export class UpdateService {
     } catch {
       // In non-electron testing environments
     }
-    return "2.1.1";
+    return "2.1.2";
   }
 
   private isDevOrTest(): boolean {

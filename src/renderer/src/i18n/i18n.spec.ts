@@ -26,6 +26,22 @@ describe("i18n catalogs", () => {
     expect(result).toBe("conectando a la red de soulseek...");
   });
 
+  it("credits alφ & pavlo and invites users to buy them a coffee in en and es-CL", () => {
+    expect(translate("en", "sidebar.footer.madeWithLove")).toBe(
+      "made with love ♥",
+    );
+    expect(translate("en", "sidebar.footer.byTeam")).toBe("by alφ & pavlo");
+    expect(translate("en", "sidebar.footer.coffee")).toBe("buy us a coffee");
+
+    expect(translate("es-CL", "sidebar.footer.madeWithLove")).toBe(
+      "hecho con amor ♥",
+    );
+    expect(translate("es-CL", "sidebar.footer.byTeam")).toBe("por alφ & pavlo");
+    expect(translate("es-CL", "sidebar.footer.coffee")).toBe(
+      "invítanos un café",
+    );
+  });
+
   it("enforces strictly lowercase or strictly uppercase copy across visible strings", () => {
     // Invisible ARIA/title keys pinned verbatim by existing Playwright E2E tests
     const legacyA11yKeys = new Set([

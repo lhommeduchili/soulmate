@@ -1,4 +1,4 @@
-# manual testing guide - soulmate v2.1.1
+# manual testing guide - soulmate v2.1.2
 
 this guide covers manual verification of soulmate's zero-login ingestion, download pipeline, dj exports, security controls, and macos `curl` installer.
 
