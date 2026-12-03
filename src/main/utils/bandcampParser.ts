@@ -380,6 +380,7 @@ export function parseBandcampHtml(
   const playlistId = entity.slug || `bc-${Date.now()}`;
   const playlist: Playlist = {
     id: playlistId,
+    kind: entity.type,
     name: rawAlbumTitle,
     description: ogDescMatch
       ? ogDescMatch[1].trim()

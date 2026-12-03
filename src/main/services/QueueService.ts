@@ -1,13 +1,14 @@
 import { BrowserWindow } from "electron";
-import { join, basename, extname } from "path";
-import { existsSync, readdirSync, readFileSync } from "fs";
+import { join, parse } from "path";
+import { existsSync, readdirSync, statSync, readFileSync } from "fs";
 import { SlskdClient } from "./SlskdClient";
 import { Track, DownloadItem, SlskdFile } from "../../shared/types";
 import { MatchMaker } from "./MatchMaker";
 import log from "../utils/logger";
 import { PreferencesService } from "./PreferencesService";
 import { MetadataService } from "./MetadataService";
-import { buildTargetFilePath } from "../utils/filePaths";
+import { getIncomingDownloadDir } from "../utils/filePaths";
+import { isPathWithinDirectory } from "../utils/security";
 import { LibraryService } from "./LibraryService";
 import {
   PlaylistExportService,
@@ -128,7 +129,7 @@ export class QueueService {
   constructor(
     slskdClient: SlskdClient,
     preferencesService: PreferencesService,
-    metadataService: MetadataService = new MetadataService(),
+    metadataService?: MetadataService,
     libraryService: LibraryService = new LibraryService(),
     playlistExportService: PlaylistExportService = new PlaylistExportService(
       libraryService,
@@ -140,7 +141,8 @@ export class QueueService {
   ) {
     this.slskdClient = slskdClient;
     this.preferencesService = preferencesService;
-    this.metadataService = metadataService;
+    this.metadataService =
+      metadataService ?? new MetadataService(libraryService);
     this.libraryService = libraryService;
     this.playlistExportService = playlistExportService;
     this.queuePersistence = queuePersistence;
@@ -227,7 +229,7 @@ export class QueueService {
     );
 
     for (const track of tracks) {
-      this.addToQueue(track, playlistName);
+      this.addToQueue(track, playlistName?.trim() || undefined);
     }
 
     void this.processQueue();
@@ -235,9 +237,21 @@ export class QueueService {
   }
 
   private addToQueue(track: Track, playlistName?: string): void {
-    if (this.queue.has(track.id)) return;
+    const existing = this.queue.get(track.id);
+    if (existing) {
+      if (!playlistName) return;
+      if (
+        existing.playlistName !== playlistName &&
+        !existing.additionalPlaylists?.includes(playlistName)
+      ) {
+        (existing.additionalPlaylists ??= []).push(playlistName);
+        this.emitQueueUpdate();
+      }
+      if (existing.status !== "completed" && existing.status !== "failed")
+        return;
+    }
 
-    const sanitizedTrack: Track = {
+    const sanitizedTrack: Track = existing?.track ?? {
       ...track,
       name: cleanTrackText(track.name),
       artists: track.artists.map((a) => ({
@@ -253,38 +267,67 @@ export class QueueService {
     };
 
     const downloadDir = this.getDownloadDir();
-    const inLibrary = this.libraryService.isTrackInLibrary(
-      sanitizedTrack,
-      downloadDir,
-    );
-
-    if (inLibrary.inLibrary && inLibrary.filePath) {
-      const item: DownloadItem = {
-        id: sanitizedTrack.id,
-        track: sanitizedTrack,
-        status: "completed",
-        progress: 100,
-        targetPath: inLibrary.filePath,
-        filePath: inLibrary.filePath,
-        playlistName,
-      };
-      this.queue.set(sanitizedTrack.id, item);
-      this.emitQueueUpdate();
-      log.info(
-        `[QueueService] Track ${sanitizedTrack.name} already in library (${inLibrary.filePath}), marking completed`,
-      );
-      return;
-    }
-
-    const item: DownloadItem = {
+    const item: DownloadItem = existing ?? {
       id: sanitizedTrack.id,
       track: sanitizedTrack,
       status: "pending",
       progress: 0,
       playlistName,
     };
+    const previousPath = item.targetPath || item.filePath;
+    const source =
+      previousPath && existsSync(previousPath)
+        ? previousPath
+        : this.libraryService.isTrackInLibrary(
+            sanitizedTrack,
+            downloadDir,
+            playlistName,
+          ).filePath;
+    if (source) {
+      try {
+        this.completeFromFile(item, source, downloadDir);
+      } catch (error) {
+        item.status = "failed";
+        item.error = error instanceof Error ? error.message : String(error);
+      }
+    } else if (existing) {
+      item.status = "pending";
+      item.error = undefined;
+      item.progress = 0;
+      item.targetPath = item.filePath = undefined;
+    }
     this.queue.set(sanitizedTrack.id, item);
     this.emitQueueUpdate();
+  }
+
+  private completeFromFile(
+    item: DownloadItem,
+    source: string,
+    downloadDir: string,
+  ): void {
+    if (!statSync(source, { throwIfNoEntry: false })?.isFile()) {
+      throw new Error(`Downloaded file not found for ${item.track.name}`);
+    }
+    const path = item.playlistName
+      ? this.libraryService.ensurePlaylistCopy(
+          item.track,
+          source,
+          downloadDir,
+          item.playlistName,
+        )
+      : source;
+    item.filePath = item.targetPath = path;
+    for (const name of item.additionalPlaylists ?? []) {
+      this.libraryService.ensurePlaylistCopy(
+        item.track,
+        path,
+        downloadDir,
+        name,
+      );
+    }
+    item.status = "completed";
+    item.progress = 100;
+    item.error = undefined;
   }
 
   private checkAndExportCompletedPlaylists(): void {
@@ -303,10 +346,22 @@ export class QueueService {
       const playlistsMap = new Map<string, Track[]>();
 
       for (const item of completedItems) {
-        const name = item.playlistName || "Soulmate Playlist";
-        const group = playlistsMap.get(name) || [];
-        group.push(item.track);
-        playlistsMap.set(name, group);
+        for (const name of [
+          item.playlistName || "Soulmate Playlist",
+          ...(item.additionalPlaylists ?? []),
+        ]) {
+          const group = playlistsMap.get(name) || [];
+          group.push(
+            name === (item.playlistName || "Soulmate Playlist")
+              ? {
+                  ...item.track,
+                  targetPath: item.targetPath,
+                  filePath: item.filePath,
+                }
+              : item.track,
+          );
+          playlistsMap.set(name, group);
+        }
       }
 
       for (const [playlistName, tracks] of playlistsMap.entries()) {
@@ -345,7 +400,8 @@ export class QueueService {
           item.status === "completed" &&
           (!options.filterByPlaylistName ||
             !options.playlistName ||
-            item.playlistName === options.playlistName),
+            item.playlistName === options.playlistName ||
+            item.additionalPlaylists?.includes(options.playlistName)),
       )
       .map((item) => item.track);
   }
@@ -1211,13 +1267,27 @@ export class QueueService {
 
     try {
       const downloadDir = this.getDownloadDir();
-      const sourcePath = this.locateDownloadedFile(
-        item,
-        remoteFile,
-        downloadDir,
+      const filename =
+        remoteFile?.filename || remoteFile?.Filename || item.filename;
+      const incomingDir = getIncomingDownloadDir();
+      let sourcePath = this.locateDownloadedFile(
+        filename,
+        incomingDir,
+        item.size,
       );
-
-      if (sourcePath && existsSync(sourcePath)) {
+      // slskd publishes the final state just before moving the completed file.
+      for (let attempt = 0; !sourcePath && attempt < 8; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        if (this.queue.get(item.id) !== item || item.status !== "tagging")
+          return;
+        sourcePath = this.locateDownloadedFile(
+          filename,
+          incomingDir,
+          item.size,
+        );
+      }
+      let verifiedPath: string;
+      if (sourcePath) {
         log.info(
           `[QueueService] Found completed file at: ${sourcePath}, starting enrichment...`,
         );
@@ -1228,35 +1298,31 @@ export class QueueService {
           item.track,
           downloadDir,
           {
+            playlistName: item.playlistName,
             albumArtUrl: item.track.image || item.track.album?.images?.[0]?.url,
             trackNumber: item.track.track_number,
             year: item.track.year,
             enableReplayGain,
           },
         );
-        item.targetPath = result.targetPath;
-        item.filePath = result.targetPath;
+        verifiedPath = result.targetPath;
         log.info(
           `[QueueService] Post-download enrichment complete: ${result.targetPath} (tagged: ${result.tagged})`,
         );
       } else {
-        log.info(
-          `[QueueService] Source file for ${item.track.name} not found on disk, resolving target path fallback`,
-        );
-        const extension = extname(item.filename || "") || ".mp3";
-        const target = buildTargetFilePath({
-          downloadDir,
-          track: item.track,
-          extension,
-          trackNumber: item.track.track_number,
-          year: item.track.year,
-        });
-        item.targetPath = target;
-        item.filePath = target;
+        // Recover tracks already filed before a restart, including the older download layout.
+        const existing =
+          this.libraryService.findTrackInLibrary(
+            item.track,
+            downloadDir,
+            item.playlistName,
+          ) || this.locateDownloadedFile(filename, downloadDir, item.size);
+        if (!existing)
+          throw new Error(`Downloaded file not found for ${item.track.name}`);
+        verifiedPath = existing;
       }
 
-      const verifiedPath = item.targetPath || item.filePath || sourcePath;
-      if (verifiedPath && existsSync(verifiedPath)) {
+      if (existsSync(verifiedPath)) {
         try {
           const formatInfo = await inspectAudioFile(verifiedPath);
           if (formatInfo) {
@@ -1286,14 +1352,20 @@ export class QueueService {
           );
         }
       }
+      if (this.queue.get(item.id) === item && item.status === "tagging") {
+        this.completeFromFile(item, verifiedPath, downloadDir);
+      }
     } catch (err) {
+      if (item.status === "tagging") {
+        item.status = "failed";
+        item.error = err instanceof Error ? err.message : String(err);
+      }
       log.error(
         `[QueueService] Post-download processing failed for ${item.id}:`,
         err,
       );
     } finally {
-      if (this.queue.has(item.id)) {
-        item.status = "completed";
+      if (this.queue.get(item.id) === item) {
         this.emitQueueUpdate();
         this.checkAndExportCompletedPlaylists();
       }
@@ -1302,72 +1374,41 @@ export class QueueService {
   }
 
   private locateDownloadedFile(
-    item: DownloadItem,
-    remoteFile:
-      | { id?: string; Id?: string; filename?: string; Filename?: string }
-      | null
-      | undefined,
-    downloadDir: string,
+    filename: string | undefined,
+    directory: string,
+    expectedSize?: number,
   ): string | null {
-    if (!downloadDir) return null;
-    if (item.filePath && existsSync(item.filePath)) return item.filePath;
-    if (item.targetPath && existsSync(item.targetPath)) return item.targetPath;
+    if (!filename || !directory) return null;
+    // slskd keeps only the immediate remote parent and the basename on every OS.
+    const invalid =
+      process.platform === "win32" ? /[<>:"|?*\x00-\x1f]/g : /\x00/g;
+    const parts = filename
+      .split(/[\\/]/)
+      .slice(-2)
+      .map((part) => part.replace(invalid, "_"));
+    if (parts.some((part) => part === "." || part === "..")) return null;
+    const path = join(directory, ...parts);
+    if (!isPathWithinDirectory(path, directory)) return null;
+    const matchesTransfer = (candidate: string) => {
+      const stat = statSync(candidate, { throwIfNoEntry: false });
+      return stat?.isFile() && (!expectedSize || stat.size === expectedSize);
+    };
+    if (matchesTransfer(path)) return path;
 
-    const candidateFilenames: string[] = [];
-    if (item.filename) candidateFilenames.push(item.filename);
-    if (remoteFile?.filename) candidateFilenames.push(remoteFile.filename);
-    if (remoteFile?.Filename) candidateFilenames.push(remoteFile.Filename);
-
-    for (const rawName of candidateFilenames) {
-      if (existsSync(rawName)) return rawName;
-
-      const base = basename(rawName);
-      const pathsToCheck = [
-        join(downloadDir, rawName),
-        join(downloadDir, base),
-      ];
-      if (item.username) {
-        pathsToCheck.push(join(downloadDir, item.username, rawName));
-        pathsToCheck.push(join(downloadDir, item.username, base));
-      }
-
-      for (const p of pathsToCheck) {
-        if (existsSync(p)) return p;
-      }
-    }
-
-    try {
-      const base = item.filename ? basename(item.filename) : null;
-      if (base) {
-        const found = this.findFileRecursive(downloadDir, base);
-        if (found) return found;
-      }
-    } catch (err) {
-      log.debug("[QueueService] Recursive search error:", err);
-    }
-
-    return null;
-  }
-
-  private findFileRecursive(dir: string, filename: string): string | null {
-    if (!existsSync(dir)) return null;
-    try {
-      const entries = readdirSync(dir, { withFileTypes: true });
-      for (const entry of entries) {
-        const fullPath = join(dir, entry.name);
-        if (entry.isDirectory()) {
-          const res = this.findFileRecursive(fullPath, filename);
-          if (res) return res;
-        } else if (
+    // When peers supply the same parent and filename, slskd appends UTC ticks.
+    const { dir, name, ext } = parse(path);
+    if (!ext || !existsSync(dir)) return null;
+    const prefix = name + "_";
+    const candidates = readdirSync(dir, { withFileTypes: true })
+      .filter(
+        (entry) =>
           entry.isFile() &&
-          entry.name.toLowerCase() === filename.toLowerCase()
-        ) {
-          return fullPath;
-        }
-      }
-    } catch {
-      // Ignore directory read errors
-    }
-    return null;
+          entry.name.startsWith(prefix) &&
+          entry.name.endsWith(ext) &&
+          /^\d+$/.test(entry.name.slice(prefix.length, -ext.length)),
+      )
+      .map((entry) => join(dir, entry.name))
+      .filter(matchesTransfer);
+    return candidates.length === 1 ? candidates[0] : null;
   }
 }

@@ -54,6 +54,9 @@ win:
     - from: "resources/win32-x64/slskd.exe" # Assuming x64 for now as per script
       to: "slskd.exe"
 
+nsis:
+  artifactName: "${productName}.Setup.${version}.${ext}"
+
 # Linux Configuration
 linux:
   icon: build/icon.png

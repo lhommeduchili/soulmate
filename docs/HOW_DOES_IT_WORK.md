@@ -44,7 +44,7 @@ users paste any public url into `TopBar` or import a dj setlist without logging 
 ## 5. post-download audiophile pipeline & exports
 
 1. **inspect (`AudioInspection.ts`):** verifies container specs (bit depth, sample rate, bitrate), extracts camelot key & bpm, and flags suspected upsampled fake-lossless transcodes via fft cutoff analysis.
-2. **organize & tag (`MetadataService.ts`):** atomically moves the file into `<DownloadDir>/<Artist>/<Album>/<TrackNumber> - <Title>.<ext>`, fetches https-validated album art (10 mb cap), computes replaygain 2.0 tags, and writes flac vorbis comments or mp3 id3v2 tags.
+2. **organize & tag (`MetadataService.ts`)** saves playlist tracks to `<DownloadDir>/<Playlist>/<Artist> - <Title>.<ext>`. Standalone tracks with album metadata go into `<DownloadDir>/<Artist>/<Album>/<TrackNumber> - <Title>.<ext>`. The app fetches https-validated album art (10 mb cap), computes replaygain 2.0 tags, and writes flac vorbis comments or mp3 id3v2 tags.
 3. **preview & export:** users can audition tracks in-app over the path-confined `soulmate-media://` protocol and export `.m3u8`, rekordbox xml, serato `.crate`, or traktor `.nml` files.
 
 ## 6. distribution & macos curl installer

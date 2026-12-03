@@ -313,7 +313,7 @@ export class SpotifyService {
     }
 
     const data = (await response.json()) as SpotifyPaging<Playlist>;
-    return data.items;
+    return data.items.map((playlist) => ({ ...playlist, type: "spotify" }));
   }
 
   async searchPlaylists(query: string): Promise<Playlist[]> {
@@ -335,7 +335,10 @@ export class SpotifyService {
     const data = (await response.json()) as {
       playlists: SpotifyPaging<Playlist>;
     };
-    return data.playlists?.items || [];
+    return (data.playlists?.items || []).map((playlist) => ({
+      ...playlist,
+      type: "spotify",
+    }));
   }
 
   async getPlaylist(idOrUrl: string): Promise<Playlist> {
@@ -387,7 +390,7 @@ export class SpotifyService {
         if (response.ok) {
           if (entity.type === "playlist") {
             const data = (await response.json()) as Playlist;
-            return data;
+            return { ...data, type: "spotify" };
           }
         }
       } catch (err) {
@@ -648,6 +651,7 @@ export class SpotifyService {
 
     const finalPlaylist: Playlist = {
       id: extractedPlaylist?.id || entityId,
+      kind: type,
       name: extractedPlaylist?.name || defaultTitle,
       description: extractedPlaylist?.description,
       images: extractedPlaylist?.images || [],

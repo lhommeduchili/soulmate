@@ -1,6 +1,6 @@
 {
   "name": "soulmate",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "productName": "soulmate",
   "description": "A high-quality, zero-configuration Soulseek client for DJs.",
   "main": "./out/main/index.js",

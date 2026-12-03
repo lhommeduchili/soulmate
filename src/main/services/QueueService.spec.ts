@@ -8,6 +8,17 @@ import {
   type Mock,
 } from "vitest";
 import { QueueService, formatPriorityToExtensions } from "./QueueService";
+import { app } from "electron";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "fs";
+import { tmpdir } from "os";
+import { dirname, join } from "path";
 import { TracksArraySchema, TrackSchema } from "../../shared/schemas";
 import { DownloadItem, SlskdFile, Track } from "../../shared/types";
 import type { SlskdClient } from "./SlskdClient";
@@ -60,6 +71,7 @@ interface MockSlskdClient {
 }
 
 interface MockPreferencesService {
+  getDownloadPath?: Mock;
   getFormatPriority: Mock;
   setFormatPriority: Mock;
   getDownloadSpeedLimit: Mock;
@@ -162,6 +174,136 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
     });
   });
 
+  describe("Playlist download folders", () => {
+    let root: string;
+    let downloads: string;
+    const playlist = "Sesión / Sur";
+    const track: Track = {
+      id: "a",
+      name: "Intro",
+      artists: [{ name: "Sol" }],
+      album: { name: "Uno" },
+      duration_ms: 1000,
+    };
+
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), "soulmate-folders-"));
+      downloads = join(root, "music");
+      vi.mocked(app.getPath).mockReturnValue(root);
+      mockPreferencesService.getDownloadPath = vi.fn(() => downloads);
+    });
+
+    afterEach(() => {
+      vi.mocked(app.getPath).mockReturnValue("/mock/downloads");
+      rmSync(root, { recursive: true, force: true });
+    });
+
+    it("files successful transfers from different peers together and creates each requested playlist copy", async () => {
+      const second = {
+        ...track,
+        id: "b",
+        artists: [{ name: "Luna" }],
+        album: { name: "Dos" },
+      };
+      const transfers = [];
+      for (const [song, peer] of [
+        [track, "peerOne"],
+        [second, "peerTwo"],
+      ] as const) {
+        internals(queueService).addToQueue(song, playlist);
+        const filename = `Music\\${peer}\\01.wav`;
+        await queueService.selectSource(song.id, { username: peer, filename });
+        const incoming = join(root, "incoming", peer, "01.wav");
+        mkdirSync(dirname(incoming), { recursive: true });
+        if (song === second) {
+          writeFileSync(incoming, "older transfer");
+          writeFileSync(
+            join(dirname(incoming), "01_639000000000000000.wav"),
+            song.id,
+          );
+        } else {
+          writeFileSync(incoming, song.id);
+        }
+        transfers.push({
+          username: peer,
+          directories: [
+            {
+              files: [
+                {
+                  filename,
+                  size: song.id.length,
+                  state: "Completed, Succeeded",
+                },
+              ],
+            },
+          ],
+        });
+      }
+      await queueService.processPlaylist([track], "Otra lista");
+      mockSlskdClient.getDownloads = vi.fn().mockResolvedValue(transfers);
+      await internals(queueService).monitorQueue();
+      await vi.advanceTimersByTimeAsync(0);
+
+      for (const song of [track, second]) {
+        const filename = `${song.artists[0].name} - Intro.wav`;
+        const path = join(downloads, "Sesión - Sur", filename);
+        expect(readFileSync(path, "utf8")).toBe(song.id);
+        expect(
+          queueService.getQueue().find((item) => item.id === song.id),
+        ).toMatchObject({ status: "completed", targetPath: path });
+        expect(
+          readFileSync(
+            join(downloads, "Playlists", "Sesión - Sur.m3u8"),
+            "utf8",
+          ),
+        ).toContain(`../Sesión - Sur/${filename}`);
+      }
+      expect(
+        readFileSync(join(downloads, "Otra lista", "Sol - Intro.wav"), "utf8"),
+      ).toBe("a");
+      expect(
+        readFileSync(join(downloads, "Playlists", "Otra lista.m3u8"), "utf8"),
+      ).toContain("../Otra lista/Sol - Intro.wav");
+      expect(existsSync(join(root, "incoming", "peerOne", "01.wav"))).toBe(
+        false,
+      );
+      expect(mockSlskdClient.download).toHaveBeenCalledTimes(2);
+    });
+
+    it("copies a legacy library track on request and reuses it after clearing the queue", async () => {
+      const oldPath = join(downloads, "Sol", "Uno", "Intro.wav");
+      mkdirSync(dirname(oldPath), { recursive: true });
+      writeFileSync(oldPath, "original");
+      await queueService.processPlaylist([track], playlist);
+      queueService.clearCompleted();
+      await queueService.processPlaylist([track], "Encore");
+      const copy = join(downloads, "Encore", "Sol - Intro.wav");
+      expect(readFileSync(copy, "utf8")).toBe("original");
+      expect(readFileSync(oldPath, "utf8")).toBe("original");
+      expect(queueService.getQueue()[0].targetPath).toBe(copy);
+      expect(mockSlskdClient.search).not.toHaveBeenCalled();
+    });
+
+    it("reports a missing transfer file as failed and omits it from exports", async () => {
+      internals(queueService).addToQueue(track, playlist);
+      const filename = "music\\missing.wav";
+      await queueService.selectSource(track.id, { username: "peer", filename });
+      mockSlskdClient.getDownloads = vi.fn().mockResolvedValue([
+        {
+          username: "peer",
+          directories: [
+            { files: [{ filename, state: "Completed, Succeeded" }] },
+          ],
+        },
+      ]);
+      await internals(queueService).monitorQueue();
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(queueService.getQueue()[0]).toMatchObject({ status: "failed" });
+      expect(queueService.getQueue()[0].targetPath).toBeUndefined();
+      expect(existsSync(join(downloads, "Playlists"))).toBe(false);
+    });
+  });
+
   describe("QueueService HTML entity cleaning & query construction", () => {
     it("cleans and decodes HTML entities in track name and artist before queuing", async () => {
       const unescapedTracks: Track[] = [
@@ -244,6 +386,9 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
 
       expect(mapSlskdStateToStatus("Completed")).toBe("completed");
       expect(mapSlskdStateToStatus("Succeeded")).toBe("completed");
+      expect(mapSlskdStateToStatus("Completed, Succeeded")).toBe("completed");
+      expect(mapSlskdStateToStatus("Completed, Errored")).toBe("failed");
+      expect(mapSlskdStateToStatus("Queued, Remotely")).toBe("queued");
       expect(mapSlskdStateToStatus("InProgress")).toBe("downloading");
       expect(mapSlskdStateToStatus("Downloading")).toBe("downloading");
       expect(mapSlskdStateToStatus("Queued")).toBe("queued");

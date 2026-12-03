@@ -188,11 +188,21 @@ export function Sidebar(): JSX.Element {
     const item = completedItems[0];
     const playlistName =
       item?.playlistName || item?.track.album?.name || "Soulmate Playlist";
-    const completedTracks = completedItems.map((i) => ({
-      ...i.track,
-      targetPath: i.targetPath,
-      filePath: i.filePath,
-    }));
+    const completedTracks = completedItems
+      .filter(
+        (entry) =>
+          entry.playlistName === item?.playlistName ||
+          entry.additionalPlaylists?.includes(playlistName),
+      )
+      .map((entry) =>
+        entry.playlistName === item?.playlistName
+          ? {
+              ...entry.track,
+              targetPath: entry.targetPath,
+              filePath: entry.filePath,
+            }
+          : entry.track,
+      );
     void exportPlaylist({
       playlistName,
       tracks: completedTracks,

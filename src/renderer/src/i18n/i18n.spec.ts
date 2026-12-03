@@ -27,14 +27,12 @@ describe("i18n catalogs", () => {
   });
 
   it("credits alφ & pavlo and invites users to buy them a coffee in en and es-CL", () => {
-    expect(translate("en", "sidebar.footer.madeWithLove")).toBe(
-      "made with love ♥",
-    );
+    expect(translate("en", "sidebar.footer.madeWithLove")).toBe("made with ♥");
     expect(translate("en", "sidebar.footer.byTeam")).toBe("by alφ & pavlo");
     expect(translate("en", "sidebar.footer.coffee")).toBe("buy us a coffee");
 
     expect(translate("es-CL", "sidebar.footer.madeWithLove")).toBe(
-      "hecho con amor ♥",
+      "hecho con ♥",
     );
     expect(translate("es-CL", "sidebar.footer.byTeam")).toBe("por alφ & pavlo");
     expect(translate("es-CL", "sidebar.footer.coffee")).toBe(

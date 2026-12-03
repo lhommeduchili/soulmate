@@ -83,7 +83,7 @@ export const enMessages = {
   "sidebar.announcedTagging": "{name} tagging metadata",
   "sidebar.announcedFailed": "{name} download failed",
   "sidebar.announcedDownloading": "{name} downloading",
-  "sidebar.footer.madeWithLove": "made with love ♥",
+  "sidebar.footer.madeWithLove": "made with ♥",
   "sidebar.footer.byTeam": "by alφ & pavlo",
   "sidebar.footer.coffee": "buy us a coffee",
   "sidebar.footer.link": "open buy me a coffee page",

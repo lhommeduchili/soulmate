@@ -140,6 +140,15 @@ function parseCsvRow(row: string, delimiter: string = ","): string[] {
   return result;
 }
 
+function setlistTrackId(
+  position: number,
+  artist: string,
+  title: string,
+  album?: string,
+): string {
+  return `setlist-${position}-${encodeURIComponent(JSON.stringify([artist, title, album || ""]))}`;
+}
+
 /**
  * Parses CSV setlist exports (Rekordbox, Traktor, Serato).
  */
@@ -211,7 +220,7 @@ export function parseCsvSetlist(content: string): Track[] {
 
       if (title && artist) {
         tracks.push({
-          id: `setlist-${tracks.length + 1}-${encodeURIComponent(title.slice(0, 16))}`,
+          id: setlistTrackId(tracks.length + 1, artist, title, album),
           name: title,
           artists: extractArtists(artist),
           album: { name: album || "Setlist Import" },
@@ -238,7 +247,12 @@ export function parsePlaintextSetlist(content: string): Track[] {
     const parsed = parseSetlistLine(rawLine);
     if (parsed) {
       tracks.push({
-        id: `setlist-${tracks.length + 1}-${encodeURIComponent(parsed.title.slice(0, 16))}`,
+        id: setlistTrackId(
+          tracks.length + 1,
+          parsed.artist,
+          parsed.title,
+          parsed.album,
+        ),
         name: parsed.title,
         artists: extractArtists(parsed.artist),
         album: { name: parsed.album || "Setlist Import" },

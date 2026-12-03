@@ -86,6 +86,14 @@ export function mapSlskdStateToStatus(
   if (!state) return "downloading";
 
   const normalized = state.trim().toLowerCase();
+  // slskd reports flag combinations such as "Completed, Succeeded" and
+  // "Completed, Errored". Only the former has a file to organize.
+  if (normalized.startsWith("completed,")) {
+    return normalized.split(",").some((flag) => flag.trim() === "succeeded")
+      ? "completed"
+      : "failed";
+  }
+  if (normalized.startsWith("queued,")) return "queued";
 
   switch (normalized) {
     case "completed":

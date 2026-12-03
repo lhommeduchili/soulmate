@@ -101,6 +101,7 @@ export interface SoulmateApi {
   library: {
     checkTracks: (
       tracks: Track[],
+      playlistName?: string,
     ) => Promise<Record<string, TrackLibraryStatus>>;
   };
   setlist: {

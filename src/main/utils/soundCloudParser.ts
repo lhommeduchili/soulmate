@@ -312,6 +312,7 @@ export function parseSoundCloudHtml(
 
       const playlist: Playlist = {
         id: soundId,
+        kind: "track",
         name: rawTitle,
         description: `Track by ${uploader}`,
         images: artwork ? [{ url: artwork }] : [],
@@ -362,6 +363,7 @@ export function parseSoundCloudHtml(
 
     const playlist: Playlist = {
       id: fallbackId,
+      kind: entity.type,
       name: rawTitle,
       description: ogDescMatch
         ? ogDescMatch[1].trim()
@@ -416,6 +418,7 @@ export function parseSoundCloudOEmbed(
 
   const playlist: Playlist = {
     id: trackId,
+    kind: entity.type,
     name: rawTitle,
     description: data.description || `Audio by ${uploader}`,
     images: artwork ? [{ url: artwork }] : [],

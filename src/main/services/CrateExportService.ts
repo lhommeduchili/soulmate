@@ -211,7 +211,11 @@ export class CrateExportService {
   /**
    * Resolves the verified or DJ-standard target filesystem path for a track.
    */
-  resolveTrackPath(track: Track, downloadDir: string): string {
+  resolveTrackPath(
+    track: Track,
+    downloadDir: string,
+    playlistName?: string,
+  ): string {
     if (track.targetPath && existsSync(track.targetPath)) {
       return track.targetPath;
     }
@@ -219,11 +223,16 @@ export class CrateExportService {
       return track.filePath;
     }
 
-    const inLib = this.libraryService.findTrackInLibrary(track, downloadDir);
+    const inLib = this.libraryService.findTrackInLibrary(
+      track,
+      downloadDir,
+      track.playlistFolder ?? playlistName,
+    );
     if (inLib) return inLib;
 
     return buildTargetFilePath({
       downloadDir,
+      playlistName: track.playlistFolder,
       track,
       extension: track.formatInfo?.format === "MP3" ? "mp3" : "flac",
       trackNumber: track.track_number,
@@ -293,7 +302,7 @@ export class CrateExportService {
 
     tracks.forEach((track, index) => {
       const trackId = String(index + 1);
-      const audioPath = this.resolveTrackPath(track, downloadDir);
+      const audioPath = this.resolveTrackPath(track, downloadDir, playlistName);
       const location = pathToRekordboxUri(audioPath);
 
       const title = track.name || "Unknown Track";
@@ -347,7 +356,7 @@ export class CrateExportService {
    * Serializes playlist into pure Serato .crate binary Tag-Length-Value format.
    */
   serializeSeratoCrate(options: SerializeSeratoCrateOptions): Buffer {
-    const { tracks, downloadDir } = options;
+    const { tracks, downloadDir, playlistName } = options;
 
     const versionStr = "1.0/Serato ScratchLive Crate";
     const vrsnVal = stringToUtf16Be(versionStr);
@@ -356,7 +365,7 @@ export class CrateExportService {
     const otrkBlocks: Buffer[] = [];
 
     for (const track of tracks) {
-      const audioPath = this.resolveTrackPath(track, downloadDir);
+      const audioPath = this.resolveTrackPath(track, downloadDir, playlistName);
       let seratoPath = audioPath.replace(/\\/g, "/");
 
       if (/^[a-zA-Z]:\/?/.test(seratoPath)) {
@@ -444,7 +453,7 @@ export class CrateExportService {
     const playlistNodes: string[] = [];
 
     tracks.forEach((track, index) => {
-      const audioPath = this.resolveTrackPath(track, downloadDir);
+      const audioPath = this.resolveTrackPath(track, downloadDir, playlistName);
       const loc = pathToTraktorLocation(audioPath);
 
       const title = track.name || "Unknown Track";

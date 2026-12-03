@@ -7,6 +7,12 @@ import {
 import { TracksArraySchema } from "../../shared/schemas";
 
 describe("setlistParser (Unit)", () => {
+  it("keeps identically titled tracks from different setlists distinct in the queue", () => {
+    const [first] = parseSetlist("Sol - Intro");
+    const [second] = parseSetlist("Luna - Intro");
+    expect(first.id).not.toBe(second.id);
+  });
+
   describe("parseSetlistLine", () => {
     it("parses standard 'Artist - Title' format", () => {
       const result = parseSetlistLine("Bicep - Glue");

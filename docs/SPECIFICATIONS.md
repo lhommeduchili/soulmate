@@ -198,8 +198,7 @@ To overcome Spotify's 5-user Developer Mode quota limitation and deliver true ze
   - **Album Art Injection:** Fetches high-resolution album art from ingestion sources with timeout protection and embeds directly into audio files.
   - **Graceful Degradation:** Audio files are never corrupted if image retrieval or tagging fails; operations log structured `AppError` and preserve original files.
 - **DJ File Organization & Sanitized Naming Pipeline:**
-  - Standard DJ file hierarchy organized within user-configured `downloadPath`:
-    `<DownloadDir>/<Artist>/<Album>/<TrackNumber> - <Title>.<ext>` or `<DownloadDir>/<Artist> - <Title>.<ext>`.
+  - Playlist downloads go into `<DownloadDir>/<Playlist>/<Artist> - <Title>.<ext>`. Standalone downloads use `<DownloadDir>/<Artist>/<Album>/<TrackNumber> - <Title>.<ext>` or `<DownloadDir>/<Artist>/<Artist> - <Title>.<ext>`.
   - Robust cross-platform filename sanitization (`sanitizeFilename`) eliminating forbidden characters (`/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|`) and control characters while preserving international Unicode characters (accents, Japanese, Cyrillic, Spanish).
   - Atomic staging rename/copy to eliminate partial-read conflicts with DJ software (rekordbox, Traktor, Serato, Engine DJ).
 - **Queue Completion Lifecycle & Reveal in Folder Action:**
@@ -215,7 +214,7 @@ To overcome Spotify's 5-user Developer Mode quota limitation and deliver true ze
 
 - **DJ Playlist Manifest & Export Engine (`PlaylistExportService.ts`):**
   - Generates standard UTF-8 extended playlist manifests (`#EXTM3U`, `#EXTINF:<duration>,<Artist> - <Title>`, relative path).
-  - Normalizes relative audio paths with cross-platform forward slashes (`/`), targeting organized DJ library hierarchies (`../<Artist>/<Album>/<TrackNumber> - <Title>.<ext>` or `../<Artist>/<Track>.<ext>`) from `<DownloadDir>/Playlists/`.
+  - Writes audio paths relative to `<DownloadDir>/Playlists/` with forward slashes, including `../<Playlist>/<Artist> - <Title>.<ext>` for playlist downloads.
   - Automatically exports or updates `<DownloadDir>/Playlists/<SanitizedPlaylistName>.m3u8` when all items in a queue batch finish downloading.
   - IPC handler `queue:export-playlist` with `ExportPlaylistPayloadSchema` validation to trigger manual manifest generation and reveal the `.m3u8` file in the OS file manager via `shell.showItemInFolder`.
 - **Local Library Duplicate Detection & Smart Ingestion (`LibraryService.ts`):**
@@ -466,7 +465,7 @@ To overcome Spotify's 5-user Developer Mode quota limitation and deliver true ze
   - Replaced serif editorial display typography with locally bundled `Shojumaru` (`shojumaru-latin.woff2` + `shojumaru-latin-ext.woff2`, SIL OFL) paired with a subsetted `Reggae One` CJK seal font (`reggae-one-cjk.woff2`, SIL OFL) for 100% offline, strict-CSP (`font-src 'self' data:`) rendering across English and Chilean Spanish (`es-CL`).
 - **Optical Magenta / Black / Green Contour System (`index.css`, all Renderer views & modals):**
   - Preserved the core void/carbon/bone/celadon/phosphor/crimson/oxblood palette while adding optical cyber-magenta (`#d6336c`) to pair with phosphor green (`#65d685`) and void black (`#000000`) in Ghost-in-the-Shell registration contours (`.contour-wordmark`, `.contour-hero`, `.contour-heading`, `.contour-panel`, `.contour-card`, `.contour-cta`, `.contour-seal`, `.cyber-slash-bar`, and `.ascii-meter-filled`).
-  - Styled the zero-login workspace, sidebar queue, top command bar (`$` prompt), playlist review header, audio player HUD, and modals with `aria-hidden="true"` hanko stamps (`魂侶`, `電脳茶樓`, `品目`, `設定`, `配給`, `検索`), `✥` separators (`SOULMATE ✥ P2P AUDIO SUBSTRATE`), `alφ & pavlo` footer attribution (`made with love ♥` / `by alφ & pavlo` / `buy us a coffee`), and reactive `MatrixText` / footer locale synchronization without altering application logic or accessibility contracts.
+  - Styled the zero-login workspace, sidebar queue, top command bar (`$` prompt), playlist review header, audio player HUD, and modals with `aria-hidden="true"` hanko stamps (`魂侶`, `電脳茶樓`, `品目`, `設定`, `配給`, `検索`), `✥` separators (`SOULMATE ✥ P2P AUDIO SUBSTRATE`), `alφ & pavlo` footer attribution (`made with ♥` / `by alφ & pavlo` / `buy us a coffee`), and reactive `MatrixText` / footer locale synchronization without altering application logic or accessibility contracts.
 - **Waveform Ramen Bowl Brand Emblem & Cross-Platform App Icon Pipeline (`scripts/setup-mac-dev.ts`, `electron-builder.yml`, `src/main/index.ts`, `src/renderer/index.html`, `build/icon-raw.png`, `build/icon.png`, `build/icon.icns`, `build/icon.ico`, `src/renderer/src/assets/logo.png`):**
   - Replaced the legacy pixel-art mate icon with a bespoke Cyber-Izakaya **Waveform Ramen Bowl ("Donburi")** emblem (`build/icon-raw.png`) featuring a _raimon_ thunder-key bowl, diagonal chopsticks lifting soundwave-shaped wavy noodles, a vinyl-spiral _narutomaki_, and twin steam wisps rendered with hollow `#000000` cores, crisp `#d7d0c3` bone strokes, and `#d6336c` magenta / `#65d685` green optical registration contours.
   - Updated `scripts/setup-mac-dev.ts` to sample full-color RGBA directly from `build/icon-raw.png` into the 1024×1024 macOS Apple HIG squircle (`build/icon.png`, `build/icon.icns`), a multi-resolution Windows PNG-in-ICO container (`build/icon.ico`: 16/32/48/64/128/256px), and a tight-framed 512×512 2×2-supersampled renderer emblem (`src/renderer/src/assets/logo.png`), while clearing stale `dist/.icon-icns` caches and bumping/re-registering `Electron.app` with macOS LaunchServices.

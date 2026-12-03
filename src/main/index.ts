@@ -22,6 +22,7 @@ import { SoundCloudService } from "./services/SoundCloudService";
 import { BandcampService } from "./services/BandcampService";
 import { PreferencesService } from "./services/PreferencesService";
 import { LibraryService } from "./services/LibraryService";
+import { store } from "./store";
 import { PlaylistExportService } from "./services/PlaylistExportService";
 import { UpdateService } from "./services/UpdateService";
 import { Track } from "../shared/types";
@@ -117,7 +118,9 @@ const spotifyService = new SpotifyService(
   youtubeService,
 );
 const slskdClient = new SlskdClient();
-const libraryService = new LibraryService();
+const libraryService = new LibraryService(store.get("playlistFiles"), (files) =>
+  store.set("playlistFiles", files),
+);
 const playlistExportService = new PlaylistExportService(libraryService);
 const updateService = new UpdateService();
 const queueService = new QueueService(

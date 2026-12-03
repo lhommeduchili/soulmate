@@ -13,6 +13,7 @@ import log from "../utils/logger";
 export type { ExportPlaylistResult };
 
 export interface GenerateM3u8Options {
+  playlistName?: string;
   tracks: Track[];
   downloadDir: string;
   playlistDir: string;
@@ -57,12 +58,17 @@ export class PlaylistExportService {
       } else if (track.filePath && existsSync(track.filePath)) {
         audioPath = track.filePath;
       } else {
-        audioPath = this.libraryService.findTrackInLibrary(track, downloadDir);
+        audioPath = this.libraryService.findTrackInLibrary(
+          track,
+          downloadDir,
+          track.playlistFolder ?? options.playlistName,
+        );
       }
 
       if (!audioPath) {
         audioPath = buildTargetFilePath({
           downloadDir,
+          playlistName: track.playlistFolder,
           track,
           extension: "flac",
           trackNumber: track.track_number,
@@ -92,6 +98,7 @@ export class PlaylistExportService {
 
     const filePath = join(playlistDir, `${sanitizedName}.m3u8`);
     const content = this.generateM3u8Content({
+      playlistName,
       tracks,
       downloadDir,
       playlistDir,

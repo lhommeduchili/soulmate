@@ -184,12 +184,16 @@ export function registerQueueHandlers(deps: QueueControllerDeps): void {
   );
 
   // Local Library Duplicate Detection
-  ipcMain.handle("library:check-tracks", (_, tracks: unknown) => {
-    const parsedTracks = TracksArraySchema.parse(tracks);
-    const downloadDir = preferencesService.getDownloadPath();
-    return libraryService.checkTracks(
-      normalizeTracks(parsedTracks),
-      downloadDir,
-    );
-  });
+  ipcMain.handle(
+    "library:check-tracks",
+    (_, tracks: unknown, playlistName: unknown) => {
+      const parsedTracks = TracksArraySchema.parse(tracks);
+      const downloadDir = preferencesService.getDownloadPath();
+      return libraryService.checkTracks(
+        normalizeTracks(parsedTracks),
+        downloadDir,
+        StringQuerySchema.optional().parse(playlistName),
+      );
+    },
+  );
 }

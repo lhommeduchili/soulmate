@@ -82,7 +82,7 @@ export const esCLMessages = {
   "sidebar.announcedTagging": "{name} etiquetando metadatos",
   "sidebar.announcedFailed": "{name} descarga fallida",
   "sidebar.announcedDownloading": "{name} descargando",
-  "sidebar.footer.madeWithLove": "hecho con amor ♥",
+  "sidebar.footer.madeWithLove": "hecho con ♥",
   "sidebar.footer.byTeam": "por alφ & pavlo",
   "sidebar.footer.coffee": "invítanos un café",
   "sidebar.footer.link": "abrir página de buy me a coffee",

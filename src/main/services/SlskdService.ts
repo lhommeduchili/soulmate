@@ -9,6 +9,7 @@ import { store } from "../store";
 import log from "../utils/logger";
 import { PreferencesService } from "./PreferencesService";
 import { decryptSecret, encryptSecret } from "../utils/security";
+import { getIncomingDownloadDir } from "../utils/filePaths";
 
 export class SlskdService {
   private child: ChildProcess | null = null;
@@ -120,6 +121,9 @@ export class SlskdService {
       }
     }
 
+    const incomingDir = getIncomingDownloadDir();
+    fs.mkdirSync(incomingDir, { recursive: true });
+
     // JSON.stringify safely escapes quotes, backslashes, and control characters for YAML scalars
     const configContent = `
 web:
@@ -132,7 +136,7 @@ soulseek:
   password: ${JSON.stringify(pass)}
   listen_port: ${p2pPort}
 directories:
-  downloads: ${JSON.stringify(downloadDir)}
+  downloads: ${JSON.stringify(incomingDir)}
 `;
 
     fs.writeFileSync(configPath, configContent, {

@@ -1,9 +1,12 @@
 import {
   copyFileSync,
+  cpSync,
+  constants,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -450,20 +453,33 @@ function buildMacIcns(pngPath: string, icnsPath: string): void {
 }
 
 function patchElectronBundle(rootDir: string, icnsPath: string): void {
-  const electronAppDir = join(
-    rootDir,
-    "node_modules",
-    "electron",
-    "dist",
-    "Electron.app",
-  );
+  const electronDir = join(rootDir, "node_modules", "electron");
+  const distDir = join(electronDir, "dist");
+  const stockApp = join(distDir, "Electron.app");
+  if (!existsSync(stockApp)) return;
+
+  const version = readFileSync(join(distDir, "version"), "utf8").trim();
+  const bundleDir = join(".soulmate", version + "-" + process.arch);
+  const cacheDir = join(distDir, bundleDir);
+  const electronAppDir = join(cacheDir, "soulmate.app");
+  if (!existsSync(electronAppDir)) {
+    mkdirSync(cacheDir, { recursive: true });
+    const staging = mkdtempSync(join(cacheDir, "setup-"));
+    try {
+      const copy = join(staging, "soulmate.app");
+      cpSync(stockApp, copy, {
+        recursive: true,
+        verbatimSymlinks: true,
+        mode: constants.COPYFILE_FICLONE,
+      });
+      renameSync(copy, electronAppDir);
+    } finally {
+      rmSync(staging, { recursive: true, force: true });
+    }
+  }
   const appContents = join(electronAppDir, "Contents");
   const infoPlist = join(appContents, "Info.plist");
   const electronIcns = join(appContents, "Resources", "electron.icns");
-
-  if (!existsSync(infoPlist)) {
-    return;
-  }
 
   execFileSync("/usr/bin/plutil", [
     "-replace",
@@ -479,10 +495,24 @@ function patchElectronBundle(rootDir: string, icnsPath: string): void {
     "soulmate",
     infoPlist,
   ]);
+  execFileSync("/usr/bin/plutil", [
+    "-replace",
+    "CFBundleIdentifier",
+    "-string",
+    "com.soulmate.app.dev",
+    infoPlist,
+  ]);
 
   if (existsSync(icnsPath) && existsSync(dirname(electronIcns))) {
     copyFileSync(icnsPath, electronIcns);
   }
+
+  // Electron uses the executable basename to detect development mode. macOS
+  // uses the enclosing .app bundle for its Dock and application-switcher name.
+  writeFileSync(
+    join(electronDir, "path.txt"),
+    join(bundleDir, "soulmate.app", "Contents", "MacOS", "Electron"),
+  );
 
   // Bump bundle mtime and re-register with LaunchServices so macOS Dock/Finder drops cached icons
   const now = new Date();
@@ -548,7 +578,7 @@ function main(): void {
   console.log(`[setup-mac] Built ${iconIcnsPath}`);
 
   patchElectronBundle(rootDir, iconIcnsPath);
-  console.log("[setup-mac] Patched Electron.app Info.plist and dock icon.");
+  console.log("[setup-mac] Configured soulmate.app for local development.");
 }
 
 main();

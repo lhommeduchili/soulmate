@@ -258,6 +258,7 @@ export class YoutubeService {
 
     const playlist: Playlist = {
       id: videoId,
+      kind: "track",
       name: title,
       description: description || `Video by ${author}`,
       images: [{ url: thumbnail }],

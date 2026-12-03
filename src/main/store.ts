@@ -20,6 +20,7 @@ interface StoreType {
   };
   preferences: AppPreferences;
   queue: DownloadItem[];
+  playlistFiles: Record<string, string[]>;
 }
 
 export const store = new Store<StoreType>({
@@ -29,5 +30,6 @@ export const store = new Store<StoreType>({
     soulseek: {},
     preferences: DEFAULT_PREFERENCES,
     queue: [],
+    playlistFiles: {},
   },
 });

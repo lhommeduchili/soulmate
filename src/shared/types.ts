@@ -23,11 +23,14 @@ export interface Track {
   year?: string | number;
   targetPath?: string;
   filePath?: string;
+  /** Source playlist folder used to predict the path of an undownloaded track in an export. */
+  playlistFolder?: string;
   formatInfo?: FormatInfo;
 }
 
 export interface Playlist {
   id: string;
+  kind?: "playlist" | "album" | "track";
   name: string;
   description?: string;
   images: { url: string }[];
@@ -84,6 +87,7 @@ export interface DownloadItem {
   targetPath?: string;
   filePath?: string;
   playlistName?: string;
+  additionalPlaylists?: string[];
   customQuery?: string;
   formatInfo?: FormatInfo;
   searchAttempt?: number;

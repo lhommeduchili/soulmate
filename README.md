@@ -16,10 +16,10 @@ optional environment variables:
 
 ```bash
 # pin a specific release version
-SOULMATE_VERSION=v2.1.2 curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | SOULMATE_VERSION=v2.1.3 bash
 
 # install into a custom applications directory
-SOULMATE_INSTALL_DIR="$HOME/Applications" curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | SOULMATE_INSTALL_DIR="$HOME/Applications" bash
 ```
 
 for manual installers (`.dmg`, `.zip`, windows `.exe`, linux `.AppImage`), see [github releases](https://github.com/lhommeduchili/soulmate/releases).

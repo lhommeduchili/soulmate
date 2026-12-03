@@ -230,8 +230,74 @@ test.describe("DJ Playlist Export, Library Duplicate Detection & Auto-Updater (E
       "Random Access Memories.m3u8",
     );
     expect(existsSync(exportedFile)).toBe(true);
+    expect(readFileSync(exportedFile, "utf8")).toContain(
+      "../Daft Punk, Julian Casablancas/Random Access Memories/05 - Instant Crush (feat. Julian Casablancas).flac",
+    );
 
     expect(unhandledErrors).toHaveLength(0);
+  });
+
+  test("individual and batch downloads use the selected playlist's name on disk", async () => {
+    ({ app, page } = await launchWithLocale());
+    await expect
+      .poll(() => existsSync(join(userDataDir, "incoming")))
+      .toBe(true);
+    const name = "Sesión / Jueves";
+    const tracks = ["Sol", "Luna"].map((artist, index) => ({
+      id: "list-track-" + index,
+      name: "Intro",
+      artists: [{ name: artist }],
+      album: { name: "Álbum " + index },
+      duration_ms: 1000,
+    }));
+    for (const track of tracks) {
+      const dir = join(
+        customDownloadsDir,
+        track.artists[0].name,
+        track.album.name,
+      );
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "Intro.wav"), track.id);
+    }
+    await app.evaluate(
+      ({ ipcMain }, fixture) => {
+        ipcMain.removeHandler("spotify:getPlaylist");
+        ipcMain.handle("spotify:getPlaylist", () => ({
+          id: "session",
+          name: fixture.name,
+          images: [],
+          tracks: { total: fixture.tracks.length },
+          owner: { display_name: "DJ" },
+          type: "spotify",
+        }));
+        ipcMain.removeHandler("spotify:tracks");
+        ipcMain.handle("spotify:tracks", () => fixture.tracks);
+      },
+      { name, tracks },
+    );
+    await page
+      .locator("#playlist-search")
+      .fill("https://open.spotify.com/playlist/session");
+    await page.locator("#playlist-search").press("Enter");
+    await page.getByText(name, { exact: true }).click();
+
+    const row = page.locator("tbody tr").first();
+    await row.getByRole("button", { name: /download/i }).click();
+    const folder = join(customDownloadsDir, "Sesión - Jueves");
+    await expect
+      .poll(() => existsSync(join(folder, "Sol - Intro.wav")))
+      .toBe(true);
+    expect(existsSync(join(folder, "Luna - Intro.wav"))).toBe(false);
+    await page.getByRole("button", { name: /download.*selected/i }).click();
+    await expect
+      .poll(() => existsSync(join(folder, "Luna - Intro.wav")))
+      .toBe(true);
+    expect(readFileSync(join(folder, "Sol - Intro.wav"), "utf8")).toBe(
+      tracks[0].id,
+    );
+    expect(readFileSync(join(folder, "Luna - Intro.wav"), "utf8")).toBe(
+      tracks[1].id,
+    );
   });
 
   test("update status indicators render properly without breaking guest workflows", async () => {

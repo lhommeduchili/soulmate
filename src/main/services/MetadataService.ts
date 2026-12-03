@@ -11,6 +11,7 @@ import {
 import NodeID3 from "node-id3";
 import { Track } from "../../shared/types";
 import { AppError } from "../utils/AppError";
+import { LibraryService } from "./LibraryService";
 import log from "../utils/logger";
 import { isSafeRemoteUrl } from "../utils/security";
 import {
@@ -342,6 +343,8 @@ export function readFlacTags(flacBuffer: Buffer): {
 }
 
 export class MetadataService {
+  constructor(private readonly libraryService = new LibraryService()) {}
+
   /**
    * Fetches high-resolution album art from URL with timeout protection.
    * Returns null gracefully if request fails or times out.
@@ -522,6 +525,7 @@ export class MetadataService {
     track: Track,
     downloadDir: string,
     options?: {
+      playlistName?: string;
       albumArtUrl?: string;
       trackNumber?: number | string;
       year?: number | string;
@@ -536,13 +540,20 @@ export class MetadataService {
     }
 
     const extension = extname(sourcePath);
-    const targetPath = buildTargetFilePath({
-      downloadDir,
-      track,
-      extension,
-      trackNumber: options?.trackNumber ?? track.track_number,
-      year: options?.year ?? track.year,
-    });
+    const targetPath = options?.playlistName
+      ? this.libraryService.copyTrackToPlaylist(
+          sourcePath,
+          track,
+          downloadDir,
+          options.playlistName,
+        )
+      : buildTargetFilePath({
+          downloadDir,
+          track,
+          extension,
+          trackNumber: options?.trackNumber ?? track.track_number,
+          year: options?.year ?? track.year,
+        });
 
     const targetDirectory = dirname(targetPath);
     if (!existsSync(targetDirectory)) {
@@ -550,7 +561,9 @@ export class MetadataService {
     }
 
     // Atomic move / copy to avoid partial-read conflicts in DJ software
-    if (sourcePath !== targetPath) {
+    if (options?.playlistName) {
+      if (sourcePath !== targetPath) unlinkSync(sourcePath);
+    } else if (sourcePath !== targetPath) {
       const tempPath = `${targetPath}.tmp.${Date.now()}`;
       try {
         // Try atomic rename first

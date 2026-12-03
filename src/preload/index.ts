@@ -80,7 +80,8 @@ const api: SoulmateApi = {
       ipcRenderer.invoke("crate:export-traktor", payload),
   },
   library: {
-    checkTracks: (tracks) => ipcRenderer.invoke("library:check-tracks", tracks),
+    checkTracks: (tracks, playlistName) =>
+      ipcRenderer.invoke("library:check-tracks", tracks, playlistName),
   },
   setlist: {
     parse: (content, filename) =>

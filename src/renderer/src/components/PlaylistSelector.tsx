@@ -5,7 +5,7 @@ import { Playlist, Track } from "../../../shared/types";
 import { SetlistImportModal } from "./SetlistImportModal";
 
 interface Props {
-  onSelect: (playlistId: string) => void;
+  onSelect: (playlist: Playlist) => void;
   isAuthenticated?: boolean;
   onLoginRequested?: () => void;
   searchResults?: Playlist[] | null;
@@ -187,7 +187,7 @@ export function PlaylistSelector({
             {addedPlaylists.map((pl) => (
               <div key={pl.id} role="listitem" className="relative group">
                 <button
-                  onClick={() => onSelect(pl.id)}
+                  onClick={() => onSelect(pl)}
                   className="contour-card w-full text-left p-3 rounded-none cursor-pointer flex flex-col items-start relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
                   aria-label={t("playlist.selectAdded", { name: pl.name })}
                 >
@@ -559,7 +559,7 @@ export function PlaylistSelector({
               <button
                 key={pl.id}
                 role="listitem"
-                onClick={() => onSelect(pl.id)}
+                onClick={() => onSelect(pl)}
                 className="contour-card w-full text-left group p-3 rounded-none cursor-pointer flex flex-col items-start relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
                 aria-label={t("playlist.selectAdded", { name: pl.name })}
               >

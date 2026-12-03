@@ -51,6 +51,7 @@ export const TrackSchema = z.object({
   year: z.union([z.string(), z.number()]).optional(),
   targetPath: z.string().optional(),
   filePath: z.string().optional(),
+  playlistFolder: z.string().optional(),
   formatInfo: FormatInfoSchema.optional(),
 });
 export type ParsedTrack = z.infer<typeof TrackSchema>;
@@ -75,6 +76,7 @@ export function normalizeTrack(
     year: track.year,
     targetPath: track.targetPath,
     filePath: track.filePath,
+    playlistFolder: track.playlistFolder,
     formatInfo: track.formatInfo,
   };
 }

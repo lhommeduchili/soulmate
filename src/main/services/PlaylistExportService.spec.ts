@@ -76,6 +76,20 @@ describe("PlaylistExportService & LibraryService (Unit)", () => {
       );
     });
 
+    it("predicts the source folder for playlist and album tracks before a download", () => {
+      const track = sampleTracks[0];
+      const content = playlistExportService.generateM3u8Content({
+        playlistName: "My export",
+        tracks: [{ ...track, playlistFolder: "Warmup" }, track],
+        downloadDir: tempDir,
+        playlistDir: join(tempDir, "Playlists"),
+      });
+      expect(content).toContain("../Warmup/Daft Punk - Around the World.flac");
+      expect(content).toContain(
+        "../Daft Punk/Homework/07 - Around the World.flac",
+      );
+    });
+
     it("uses forward slashes '/' in relative paths even on Windows for cross-platform DJ software compatibility", () => {
       const playlistDir = join(tempDir, "Playlists");
       const content = playlistExportService.generateM3u8Content({
@@ -147,6 +161,35 @@ describe("PlaylistExportService & LibraryService (Unit)", () => {
   });
 
   describe("Library Duplicate Detection", () => {
+    it("preserves both recordings with the same artist and title across a restart", () => {
+      let saved: Record<string, string[]> = {};
+      const original = new LibraryService({}, (files) => {
+        saved = files;
+      });
+      const first = sampleTracks[0];
+      const other = {
+        ...first,
+        id: "another-recording",
+        album: { name: "Live" },
+      };
+      for (const track of [first, other]) {
+        const source = join(tempDir, track.id + ".wav");
+        writeFileSync(source, track.id);
+        original.copyTrackToPlaylist(source, track, tempDir, "Night");
+      }
+      const restored = new LibraryService(saved);
+      const firstPath = restored.findTrackInLibrary(first, tempDir, "Night");
+      const otherPath = restored.findTrackInLibrary(other, tempDir, "Night");
+      expect(firstPath).toBe(
+        join(tempDir, "Night", "Daft Punk - Around the World.wav"),
+      );
+      expect(otherPath).toBe(
+        join(tempDir, "Night", "Daft Punk - Around the World (2).wav"),
+      );
+      expect(readFileSync(firstPath!, "utf8")).toBe(first.id);
+      expect(readFileSync(otherPath!, "utf8")).toBe(other.id);
+    });
+
     it("detects existing files in library for both .flac and .mp3 formats", () => {
       // Create Daft Punk Homework directory and a FLAC file
       const daftDir = join(tempDir, "Daft Punk", "Homework");

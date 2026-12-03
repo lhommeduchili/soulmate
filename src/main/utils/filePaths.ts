@@ -1,6 +1,6 @@
 import { existsSync } from "fs";
 import { join } from "path";
-import { shell } from "electron";
+import { app, shell } from "electron";
 import { Track } from "../../shared/types";
 import { isTestEnvironment } from "../config/env";
 import log from "./logger";
@@ -53,7 +53,8 @@ export function sanitizeFilename(name: string): string {
 }
 
 /**
- * Builds standard DJ directory and file path hierarchy:
+ * Named playlists use <DownloadDir>/<Playlist>/<Artist> - <Title>.<ext>.
+ * For downloads without a playlist:
  * If album is specified and not "Unknown":
  *   <DownloadDir>/<Artist>/<Album>/<TrackNumber> - <Title>.<ext>
  * Otherwise:
@@ -61,6 +62,7 @@ export function sanitizeFilename(name: string): string {
  */
 export function buildTargetFilePath(options: {
   downloadDir: string;
+  playlistName?: string;
   track: Track;
   extension: string;
   trackNumber?: number | string;
@@ -72,6 +74,14 @@ export function buildTargetFilePath(options: {
   const primaryArtist = formatTrackArtists(track);
   const sanitizedArtist = sanitizeFilename(primaryArtist);
   const sanitizedTitle = sanitizeFilename(track.name || "Unknown Track");
+  const artistTitleFile = `${sanitizedArtist} - ${sanitizedTitle}.${ext}`;
+  if (options.playlistName?.trim()) {
+    return join(
+      downloadDir,
+      sanitizeFilename(options.playlistName),
+      artistTitleFile,
+    );
+  }
   const albumName = track.album?.name?.trim();
   const hasValidAlbum =
     albumName && albumName.toLowerCase() !== "unknown" && albumName.length > 0;
@@ -88,8 +98,12 @@ export function buildTargetFilePath(options: {
     return join(downloadDir, sanitizedArtist, sanitizedAlbum, fileName);
   }
 
-  const fileName = `${sanitizedArtist} - ${sanitizedTitle}.${ext}`;
-  return join(downloadDir, sanitizedArtist, fileName);
+  return join(downloadDir, sanitizedArtist, artistTitleFile);
+}
+
+// slskd writes its peer-supplied directory layout here before organization.
+export function getIncomingDownloadDir(): string {
+  return join(app.getPath("userData"), "incoming");
 }
 
 /**

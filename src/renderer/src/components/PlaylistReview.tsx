@@ -10,12 +10,14 @@ import { formatCamelotBadge } from "../utils/formatBadges";
 
 interface Props {
   playlistId: string;
+  playlistName?: string;
   playlistType?: "spotify" | "youtube" | "setlist" | "soundcloud" | "bandcamp";
   onBack: () => void;
 }
 
 export function PlaylistReview({
   playlistId,
+  playlistName,
   playlistType = "spotify",
   onBack,
 }: Props): JSX.Element {
@@ -70,7 +72,10 @@ export function PlaylistReview({
         // Check library for existing tracks
         try {
           if (window.api.library?.checkTracks) {
-            const statusMap = await window.api.library.checkTracks(data);
+            const statusMap = await window.api.library.checkTracks(
+              data,
+              playlistName,
+            );
             setLibraryStatus(statusMap);
           }
         } catch (checkErr) {
@@ -84,7 +89,7 @@ export function PlaylistReview({
         setError(err.message || t("playlist.loadingError"));
         setLoading(false);
       });
-  }, [playlistId, playlistType, t]);
+  }, [playlistId, playlistName, playlistType, t]);
 
   const toggleSelect = (id: string) => {
     const next = new Set(selected);
@@ -114,28 +119,23 @@ export function PlaylistReview({
     }
   };
 
-  const resolvePlaylistExportName = (): string =>
-    tracks[0]?.album?.name && tracks[0].album.name !== "Unknown"
-      ? tracks[0].album.name
-      : "Soulmate Playlist";
+  // Older review links only carry an ID. Preserve the album name for album exports.
+  const albumName = tracks[0]?.album?.name;
+  const exportName =
+    playlistName ||
+    (albumName &&
+    albumName !== "Unknown" &&
+    tracks.every((track) => track.album?.name === albumName)
+      ? albumName
+      : "Soulmate Playlist");
 
-  const downloadSelected = () => {
-    const toDownload = tracks.filter((t) => selected.has(t.id));
-    const playlistName = resolvePlaylistExportName();
-
+  const downloadTracks = (toDownload: Track[]) => {
     window.api.queue
       .start({ tracks: toDownload, playlistName })
       .catch((err: unknown) => {
         console.error("[PlaylistReview] downloadSelected failed:", err);
         setError(t("error.toast.failedAction"));
       });
-  };
-
-  const handleDownloadTrack = (track: Track) => {
-    window.api.queue.start([track]).catch((err: unknown) => {
-      console.error("[PlaylistReview] download track failed:", err);
-      setError(t("error.toast.failedAction"));
-    });
   };
 
   const runExport = async (
@@ -149,8 +149,10 @@ export function PlaylistReview({
   ) => {
     try {
       const res = await exporter({
-        playlistName: resolvePlaylistExportName(),
-        tracks,
+        playlistName: exportName,
+        tracks: playlistName
+          ? tracks.map((track) => ({ ...track, playlistFolder: playlistName }))
+          : tracks,
         reveal: false,
       });
 
@@ -331,7 +333,9 @@ export function PlaylistReview({
           </div>
 
           <button
-            onClick={downloadSelected}
+            onClick={() =>
+              downloadTracks(tracks.filter((track) => selected.has(track.id)))
+            }
             disabled={selected.size === 0}
             aria-label={t("review.downloadSelected", { count: selected.size })}
             className="contour-cta font-mono font-semibold py-1.5 px-5 rounded-none text-xs lowercase tracking-wider disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-soul-green"
@@ -581,7 +585,7 @@ export function PlaylistReview({
                         </button>
                       )}
                       <button
-                        onClick={() => handleDownloadTrack(track)}
+                        onClick={() => downloadTracks([track])}
                         aria-label={t("review.downloadTrack", {
                           name: track.name,
                         })}

@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { QueuePersistence, QueueStoreInterface } from "./QueuePersistence";
 import { DownloadItem } from "../../shared/types";
 
+vi.mock("../store", () => ({ store: {} }));
+
 describe("QueuePersistence (Unit)", () => {
   let mockStore: QueueStoreInterface;
   let persistence: QueuePersistence;

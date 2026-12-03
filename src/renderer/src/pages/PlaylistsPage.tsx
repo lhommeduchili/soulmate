@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { Playlist } from "../../../shared/types";
 import { PlaylistSelector } from "../components/PlaylistSelector";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { useLibraryContext } from "../context/LibraryContext";
@@ -16,14 +17,20 @@ export function PlaylistsPage() {
   } = useLibraryContext();
   const { isAuthenticated, login } = useSpotifyAuthContext();
 
+  const openPlaylist = (playlist: Playlist) => {
+    const isPlaylist = (playlist.kind ?? "playlist") === "playlist";
+    navigate({
+      pathname: `/review/${playlist.type || "spotify"}/${encodeURIComponent(playlist.id)}`,
+      search: isPlaylist
+        ? new URLSearchParams({ name: playlist.name }).toString()
+        : "",
+    });
+  };
+
   return (
     <ErrorBoundary componentName="playlists">
       <PlaylistSelector
-        onSelect={(id) => {
-          const playlist = addedPlaylists.find((p) => p.id === id);
-          const type = playlist?.type || "spotify";
-          navigate(`/review/${type}/${id}`);
-        }}
+        onSelect={openPlaylist}
         isAuthenticated={isAuthenticated}
         onLoginRequested={login}
         searchResults={searchResults}
@@ -33,7 +40,7 @@ export function PlaylistsPage() {
         onRemoveAdded={removeAdded}
         onImportSetlist={(playlist) => {
           addPlaylist(playlist);
-          navigate(`/review/setlist/${playlist.id}`);
+          openPlaylist(playlist);
         }}
       />
     </ErrorBoundary>
