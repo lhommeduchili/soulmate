@@ -720,6 +720,71 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
         expect(results.files[0].slotsFree).toBe(true);
       });
 
+      it("orders manual results by playlist evidence without dropping rows or starting a transfer", async () => {
+        const track: Track = {
+          id: "synthetic-priority",
+          name: "Luz de Cristál",
+          artists: [{ name: "Éloïse Núñez" }],
+          album: { name: "Glass Planet" },
+          duration_ms: 200000,
+        };
+        internals(queueService).queue.set(track.id, {
+          id: track.id,
+          track,
+          status: "failed",
+          progress: 0,
+        });
+        const filenames = [
+          "Other Artist - Random Title.flac",
+          "eloise_nunez - luz de cristal.flac",
+          "Éloïse Núñez - Luz de Cristál.mp3",
+          "Another Unrelated File.wav",
+        ];
+        mockSlskdClient.search.mockResolvedValueOnce({
+          id: "synthetic-search",
+        });
+        mockSlskdClient.getSearchResults.mockResolvedValueOnce({
+          isComplete: true,
+          responses: [
+            {
+              username: "synthetic-peer",
+              uploadSpeed: 1234,
+              hasFreeSlots: true,
+              queueLength: 0,
+              files: filenames.map((filename) => ({
+                filename,
+                bitRate: 320,
+                size: 1000,
+              })),
+            },
+          ],
+        });
+        const result = await queueService.searchSources(
+          track.id,
+          "user literal query",
+        );
+        expect(result.query).toBe("user literal query");
+        expect(result.files.map((file) => file.filename)).toEqual([
+          filenames[2],
+          filenames[1],
+          filenames[0],
+          filenames[3],
+        ]);
+        expect(
+          result.files.every(
+            (file) => file.username === "synthetic-peer" && file.size === 1000,
+          ),
+        ).toBe(true);
+        expect(mockSlskdClient.search).toHaveBeenCalledTimes(1);
+        expect(mockSlskdClient.search).toHaveBeenCalledWith(
+          "user literal query",
+        );
+        expect(mockSlskdClient.download).not.toHaveBeenCalled();
+        const cached = await queueService.searchSources(track.id);
+        expect(cached.files).toEqual(result.files);
+        expect(mockSlskdClient.search).toHaveBeenCalledTimes(1);
+      });
+
       it("selectSource immediately binds track to chosen peer and initiates download", async () => {
         const track: Track = {
           id: "track-manual-select",

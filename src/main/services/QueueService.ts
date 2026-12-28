@@ -671,7 +671,10 @@ export class QueueService {
     if (!queryOverride && this.lastSearchResults.has(id)) {
       const cached = this.lastSearchResults.get(id) || [];
       if (cached.length > 0) {
-        return { query, files: cached };
+        return {
+          query,
+          files: this.matchMaker.rankSearchResults(item.track, cached),
+        };
       }
     }
 
@@ -703,7 +706,10 @@ export class QueueService {
     }
 
     this.lastSearchResults.set(id, files);
-    return { query, files };
+    return {
+      query,
+      files: this.matchMaker.rankSearchResults(item.track, files),
+    };
   }
 
   async selectSource(

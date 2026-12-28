@@ -36,9 +36,9 @@ users paste any public url into `TopBar` or import a dj setlist without logging 
 
 ## 4. search, matching, download & failover pipeline
 
-1. **search cascade (`MatchMaker.ts`):** tries tier 1 (exact `Artist Title`), then tier 2 (stripped remix/remaster tags), then tier 3 (minimalist primary artist + title) if enabled.
+1. **search cascade (`MatchMaker.ts` + `MetadataMatcher.ts`):** for authorized material, tries up to three distinct artist-and-title query variants: native metadata, recognized label cleanup, and Unicode-aware normalization. No title-only or server-filter workarounds.
 2. **hybrid result retrieval:** polls `slskd` api v0 and falls back to read-only sqlite inspection of `search.db` when large result sets return empty json arrays.
-3. **ranking:** scores relevance (artist + title + album, remix mismatch penalties), enforces format priority (default: `aiff`, `wav`, `flac`, `mp3` >= 320 kbps), prefers free upload slots, higher bitrate, and shorter queues.
+3. **ranking:** requires complete artist and title evidence, preferring full native then accent-equivalent metadata; title-only basenames need a matching nearby artist/album path. Significant remix/edit/version identities remain distinct. Album evidence is a tie-breaker; format priority (default: `aiff`, `wav`, `flac`, `mp3` >= 320 kbps), free upload slots, bitrate, and queue ordering are unchanged. Manual results are ordered by the same relevance while retaining every row.
 4. **stalled failover & manual overrides:** detects frozen peers (0 B/s > 30s or remote abort) and fails over to the next best cached peer automatically; users can also edit queries inline or choose peers manually in `PeerSelectionModal`.
 
 ## 5. post-download audiophile pipeline & exports

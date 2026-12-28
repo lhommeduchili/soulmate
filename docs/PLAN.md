@@ -181,3 +181,11 @@
 - [x] **sprint 4:** main process MVC controller decomposition & service hardening (`src/main/ipc/{ingestionHandlers,queueHandlers,systemHandlers,index}.ts`, `src/main/utils/filePaths.ts`, `src/main/config/env.ts`, lifecycle listener deduplication, `QueueService` non-reentrant `unref()` polling + `stop()`, `SlskdClient` `try/finally` SQLite closure, `YoutubeService` SSRF check, `AudioInspection` hinted-buffer Camelot/BPM extraction, and `spotifyParser.ts` deduplication).
 - [x] **sprint 5:** renderer DRY refactoring & zero-regression verification (`useModalFocusTrap.ts`, `formatBadges.ts`, persistent `HTMLAudioElement` across locale changes in `AudioPlayerContext.tsx`, deduplicated `useLibrary.ts` & `PlaylistReview.tsx` flows, CSS consolidation in `index.css`, 277 green Vitest unit tests, and 56 green Playwright E2E tests).
 - **goal:** leave the codebase spotless and in complete adherence to strict MVC, SOLID, DRY, type-safety, and security standards with zero UX/UI or functional changes.
+
+## metadata-search refinement (2026-12-28, local candidate)
+
+- [x] reproduce metadata false negatives and substring false positives with synthetic offline fixtures.
+- [x] factor Unicode-aware query variants and identity-evidence ranking into a pure matcher, retaining the existing three-attempt ceiling and exact-version safeguards.
+- [x] order manual source results by metadata relevance while preserving all rows and original transfer behavior.
+- [x] verify with mocked services and regression tests, without contacting peers, retrieving media, or changing the renderer.
+- **limitation:** results depend on the metadata actually returned and the existing search timing; no filename-only algorithm can prove recording identity or authorization.

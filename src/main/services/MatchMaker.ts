@@ -1,21 +1,11 @@
 import { Track, SlskdFile } from "../../shared/types";
 import log from "../utils/logger";
 
-const NOISY_SUFFIX_PATTERN =
-  /\s*[\(\[](?:feat\.?|ft\.?|remaster(?:ed)?|mix|edit|version|dub|instrumental|bonus|vip|club|extended|radio|deluxe|hq|official|audio|video|original)[^\)\]]*[\)\]]/gi;
-
-const PENALTY_KEYWORDS = [
-  "remix",
-  "mix",
-  "live",
-  "edit",
-  "cover",
-  "dub",
-  "instrumental",
-  "acapella",
-  "vip",
-  "demo",
-] as const;
+import {
+  createMetadataMatcher,
+  metadataQueryCascade,
+  normalizeMetadata,
+} from "./MetadataMatcher";
 
 export class MatchMaker {
   private formatPriority: string[];
@@ -28,42 +18,8 @@ export class MatchMaker {
     this.formatPriority = formats;
   }
 
-  /**
-   * Generates a multi-tier search query cascade:
-   * Tier 1 (Exact): Artist Title (sanitized).
-   * Tier 2 (Cleaned): Strip parenthetical/bracketed noisy suffixes (e.g. (feat. ...), [Remastered ...], (Club Mix)).
-   * Tier 3 (Minimalist): Primary artist only + core track title.
-   */
   public buildQueryCascade(track: Track): string[] {
-    const primaryArtist = track.artists[0]?.name
-      ? track.artists[0].name.trim()
-      : "Unknown";
-    const rawTitle = track.name.trim();
-
-    const tier1 = `${primaryArtist} ${rawTitle}`.trim();
-
-    const cleanedTitle = rawTitle
-      .replace(NOISY_SUFFIX_PATTERN, "")
-      .replace(/\s+/g, " ")
-      .trim();
-    const tier2 = `${primaryArtist} ${cleanedTitle || rawTitle}`.trim();
-
-    const coreTitle = (cleanedTitle || rawTitle)
-      .replace(/[\(\[][^\)\]]*[\)\]]/g, "")
-      .replace(/[^\w\s]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    const tier3 =
-      `${primaryArtist} ${coreTitle || cleanedTitle || rawTitle}`.trim();
-
-    const cascade: string[] = [];
-    for (const q of [tier1, tier2, tier3]) {
-      if (q && !cascade.includes(q)) {
-        cascade.push(q);
-      }
-    }
-
-    return cascade.length > 0 ? cascade : [tier1];
+    return metadataQueryCascade(track);
   }
 
   /**
@@ -81,68 +37,22 @@ export class MatchMaker {
     return this.findBestMatch(track, nonExcluded);
   }
 
-  public normalizeString(str: string): string {
-    return str
-      .toLowerCase()
-      .replace(/[()\[\]{}\-_+]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
+  public normalizeString(value: string): string {
+    return normalizeMetadata(value);
   }
 
   public calculateRelevance(track: Track, file: SlskdFile): number {
-    const primaryArtistName = track.artists[0]?.name;
-    if (!primaryArtistName) return 0;
+    return createMetadataMatcher(track)(file.filename);
+  }
 
-    const normalizedFilename = this.normalizeString(file.filename);
-    const normalizedArtist = this.normalizeString(primaryArtistName);
-    const normalizedTrack = this.normalizeString(track.name);
-    const cleanedTrack = this.normalizeString(
-      track.name
-        .replace(NOISY_SUFFIX_PATTERN, "")
-        .replace(/\s+(?:feat\.?|ft\.?)\s+.*$/i, ""),
-    );
-    const normalizedAlbum = track.album?.name
-      ? this.normalizeString(track.album.name)
-      : "";
-
-    let score = 0;
-
-    if (normalizedFilename.includes(normalizedArtist)) {
-      score += 100;
-    } else {
-      return 0;
-    }
-
-    if (
-      normalizedFilename.includes(normalizedTrack) ||
-      (cleanedTrack.length >= 2 && normalizedFilename.includes(cleanedTrack))
-    ) {
-      score += 100;
-    } else {
-      return 0;
-    }
-
-    if (
-      normalizedAlbum &&
-      normalizedFilename.includes(normalizedAlbum) &&
-      normalizedAlbum !== "unknown" &&
-      normalizedAlbum.length > 3
-    ) {
-      score += 50;
-    }
-
-    for (const word of PENALTY_KEYWORDS) {
-      if (
-        normalizedFilename.includes(` ${word}`) ||
-        normalizedFilename.includes(`${word} `)
-      ) {
-        if (!normalizedTrack.includes(word)) {
-          score -= 40;
-        }
-      }
-    }
-
-    return score;
+  /** Manual source selection preserves all rows and tie order, only moving
+   * stronger playlist metadata matches earlier in the existing list. */
+  public rankSearchResults(track: Track, files: SlskdFile[]): SlskdFile[] {
+    const score = createMetadataMatcher(track);
+    return files
+      .map((file, index) => ({ file, index, relevance: score(file.filename) }))
+      .sort((a, b) => b.relevance - a.relevance || a.index - b.index)
+      .map((item) => item.file);
   }
 
   public findBestMatch(
@@ -151,10 +61,11 @@ export class MatchMaker {
   ): SlskdFile | null {
     const MIN_RELEVANCE_SCORE = 150;
 
+    const score = createMetadataMatcher(track);
     const relevantFiles = searchResults
       .map((file) => ({
         file,
-        relevance: this.calculateRelevance(track, file),
+        relevance: score(file.filename),
       }))
       .filter((item) => item.relevance >= MIN_RELEVANCE_SCORE)
       .filter((item) => {
