@@ -22,7 +22,7 @@ curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install
 curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | SOULMATE_INSTALL_DIR="$HOME/Applications" bash
 ```
 
-for manual installers (`.dmg`, `.zip`, windows `.exe`, linux `.AppImage`), see [github releases](https://github.com/lhommeduchili/soulmate/releases).
+for manual installers (`.dmg`, `.zip`, windows `.exe`, linux `.AppImage`), see [github releases](https://github.com/lhommeduchili/soulmate/releases). the macos distribution is ad-hoc signed, not apple-notarized. electron 45 supports windows 10+; soulmate ships x64 only on windows and linux. on linux, use a maintained 64-bit distribution supported by both chromium and the distribution maintainer, as described in the [electron 45 platform policy](https://github.com/electron/electron/blob/v45.8.2/README.md#platform-support). actual cross-platform minimums also depend on the bundled daemon and are not established by electron support alone.
 
 ## core features
 
@@ -31,7 +31,7 @@ for manual installers (`.dmg`, `.zip`, windows `.exe`, linux `.AppImage`), see [
 - **smart soulseek matching & failover:** 3-tier query expansion cascade, customizable format priority (`aiff`, `wav`, `flac`, `mp3`), manual peer/source selection, inline query editing, configurable concurrency and bandwidth throttling, crash-safe queue persistence, and automatic failover on stalled peers.
 - **audiophile verification & tagging:** binary flac/mp3 header inspection (bit depth, sample rate, bitrate), fft-based fake-lossless transcode detection, camelot key & bpm parsing, native flac vorbis comment & mp3 id3v2 tagging with embedded album art, replaygain 2.0 / ebu r128 loudness tags, and clean dj folder organization.
 - **dj software crate exports:** one-click export to `.m3u8` manifests, pioneer rekordbox xml, serato `.crate` subcrates, and native instruments traktor pro `.nml` collections, plus local library duplicate detection and an in-app audio preview player.
-- **bundled daemon & auto-updates:** automatically spawns and cleans up a loopback-bound `slskd` process on random ports with a generated 256-bit api key, and supports silent background updates via github releases.
+- **bundled daemon & auto-updates:** automatically spawns and cleans up a loopback-bound `slskd` process on random ports with a generated 256-bit api key, and includes background-update infrastructure. manual release download is currently the verified update method; live automatic updates have not been validated.
 - **bilingual & accessible ui:** cyber-izakaya / ghost-in-the-shell optical contour aesthetic with bundled offline display typography (`Shojumaru` & `Reggae One`), full `es-CL` (chile) and `en` localization, keyboard-navigable dialogs/cells, and isolated react error boundaries.
 
 ## security posture

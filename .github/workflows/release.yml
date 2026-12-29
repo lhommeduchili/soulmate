@@ -5,8 +5,7 @@
 # Builds platform-specific artifacts and publishes a GitHub Release after all jobs pass.
 #
 # Signing:
-#   - macOS: ad-hoc signed by default (identity: "-" in electron-builder.yml).
-#     Set APPLE_ID, APPLE_ID_PASSWORD, and APPLE_TEAM_ID secrets for notarization (tier 2).
+#   - macOS: explicit ad-hoc signing hook, with no certificate discovery or credentials.
 #   - Windows/Linux: no signing required.
 # ──────────────────────────────────────────────────────────────────────────────
 
@@ -25,6 +24,7 @@ jobs:
   build-mac:
     runs-on: macos-latest
     env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
       VITE_SPOTIFY_CLIENT_ID: ${{ secrets.VITE_SPOTIFY_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
@@ -43,19 +43,18 @@ jobs:
       # them once, preventing duplicate assets with the same release filenames.
       - name: build macOS (arm64 and x64)
         run: npm run build && npx electron-builder --mac --arm64 --x64 --publish never
-        env:
-          # Tier 2 notarization (optional — only if secrets are configured)
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
       - name: verify both macOS signatures and architectures before publication
         shell: bash
         run: |
           verify_app() {
-            local app_path="$1" expected_arch="$2" executable
+            local app_path="$1" expected_arch="$2" executable signature
             test -d "$app_path"
             codesign --verify --deep --strict "$app_path"
+            signature=$(codesign -dv --verbose=4 "$app_path" 2>&1)
+            grep -qx "Signature=adhoc" <<< "$signature"
+            grep -qx "TeamIdentifier=not set" <<< "$signature"
+            test "$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$app_path/Contents/Info.plist")" = "13.0"
             executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app_path/Contents/Info.plist")
             lipo "$app_path/Contents/MacOS/$executable" -verify_arch "$expected_arch"
             lipo "$app_path/Contents/Resources/slskd" -verify_arch "$expected_arch"

@@ -100,18 +100,18 @@ develop "soulmate" from scratch—a high-quality, zero-configuration desktop app
 
 ## 8. distribution & code signing
 
-- **macOS (tier 1 — current):** ad-hoc signed (`identity: "-"` in `electron-builder.yml`). the `afterSign.js` hook deep-signs the `.app` bundle including nested binaries (e.g., `slskd`). recommended install method is the one-line `curl` installer (`install.sh`), which verifies `SHA256SUMS.txt`, installs `soulmate.app`, and clears `com.apple.quarantine` automatically. manual `.dmg`/`.zip` users can approve the app once via System Settings → Privacy & Security → Open Anyway, or strip the quarantine flag with `xattr -cr`.
-- **macOS (tier 2 — future):** Developer ID signing + Apple notarization. requires Apple Developer Program enrollment (\$99/year). the `afterSign.js` hook already supports notarization when `APPLE_ID`, `APPLE_ID_PASSWORD`, and `APPLE_TEAM_ID` env vars are set.
+- **macOS (tier 1 — current):** explicitly ad-hoc signed (`identity: null` prevents certificate discovery and the signing hook signs directly). the `afterSign.js` hook deep-signs the `.app` bundle including nested binaries (e.g., `slskd`). recommended install method is the one-line `curl` installer (`install.sh`), which verifies `SHA256SUMS.txt`, installs `soulmate.app`, and clears `com.apple.quarantine` automatically. manual `.dmg`/`.zip` users can approve the app once via System Settings → Privacy & Security → Open Anyway, or strip the quarantine flag with `xattr -cr`.
+- **macOS (tier 2 — future):** Developer ID signing + Apple notarization. requires Apple Developer Program enrollment (\$99/year). this requires a separate explicitly approved signing workflow; the current hook only signs ad-hoc.
 - **Windows:** unsigned (nsis installer). windows SmartScreen may show a warning on first run.
 - **Linux:** unsigned AppImage. no platform-level signing required.
-- **distribution channel:** GitHub Releases (`draft: false`). artifacts plus `SHA256SUMS.txt` are published automatically by the `release.yml` workflow, powering both `install.sh` and `electron-updater`.
+- **distribution channel:** GitHub Releases (`draft: false`). artifacts plus `SHA256SUMS.txt` are published automatically by the `release.yml` workflow, powering manual installation. the current release publishes package checksums but not updater YAML metadata, so live `electron-updater` delivery is not verified.
 
 ## 9. ci/cd
 
 - **ci (`ci.yml`):** runs on every push to `main` and on pull requests. strictly validates lint (`npm run lint`), formatting (`npm run format:check`), typecheck (`npm run typecheck`), and unit tests (`npm run test:unit`).
 - **release (`release.yml`):** triggered by pushing a version tag (`v*`). builds platform-specific artifacts on native runners (macOS arm64/x64, Linux x64, Windows x64), generates `SHA256SUMS.txt`, and publishes a GitHub Release via `softprops/action-gh-release`.
 - **binary management in ci:** the `slskd` binaries are gitignored and downloaded at build time via `npm run binaries:download`. each platform runner downloads only the binaries it needs.
-- **notarization in ci (tier 2):** when `APPLE_ID`, `APPLE_ID_PASSWORD`, and `APPLE_TEAM_ID` are configured as GitHub repository secrets, the macOS build job will automatically notarize the app.
+- **notarization in ci (tier 2):** not enabled; the current release job deliberately ignores credentialed signing and verifies an ad-hoc signature.
 
 ## 10. zero-login spotify playlist, album & track ingestion
 

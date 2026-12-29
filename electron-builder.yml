@@ -26,7 +26,8 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   hardenedRuntime: true
-  identity: "-"
+  # Signing is exclusively handled by the explicit ad-hoc afterSign hook.
+  identity: null
   target:
     - target: dmg
       arch:
