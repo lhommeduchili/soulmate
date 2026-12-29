@@ -2,7 +2,7 @@
 # soulmate — Release Pipeline
 # ──────────────────────────────────────────────────────────────────────────────
 # Triggered by pushing a version tag (e.g. `git tag v1.1.0 && git push origin v1.1.0`).
-# Builds platform-specific artifacts and creates a draft GitHub Release.
+# Builds platform-specific artifacts and publishes a GitHub Release after all jobs pass.
 #
 # Signing:
 #   - macOS: ad-hoc signed by default (identity: "-" in electron-builder.yml).
@@ -49,6 +49,16 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: verify macOS app signature before publication
+        shell: bash
+        run: |
+          app_count=0
+          while IFS= read -r -d '' app_path; do
+            codesign --verify --deep --strict "$app_path"
+            app_count=$((app_count + 1))
+          done < <(find dist -type d -name 'soulmate.app' -prune -print0)
+          test "$app_count" -eq 1
 
       - name: upload macOS artifacts
         uses: actions/upload-artifact@v4

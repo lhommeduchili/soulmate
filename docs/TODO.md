@@ -208,8 +208,9 @@
 - [x] create `slskdservice` skeleton.
 - [x] write first playwright test for app launch.
 
-### metadata matching refinement (2026-12-28, local candidate)
+### metadata matching refinement (2026-12-28–29)
 
 - [x] Unicode-aware metadata equivalence, bounded distinct queries retaining artist/title, exact title/credit ranking and meaningful version safeguards.
 - [x] rank manual rows without filtering them or changing UI/transfer behavior; synthetic offline regression coverage.
-- [ ] user review of local candidate; no live peer search, media retrieval, packaging or release performed.
+- [x] validate the manual search through the REST adapter with synthetic asynchronous snapshots, correct explicit peer metadata values, and preserve the existing polling bound.
+- [ ] live network validation with authorized material (not required for the offline fixture regression).
