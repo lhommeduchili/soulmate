@@ -60,6 +60,7 @@ interface SlskdRawResponse {
   UploadSpeed?: number;
   uploadSpeed?: number;
   HasFreeUploadSlot?: boolean;
+  hasFreeUploadSlot?: boolean;
   hasFreeSlots?: boolean;
   QueueLength?: number;
   queueLength?: number;
@@ -695,10 +696,10 @@ export class QueueService {
       }
       const searchState = await this.slskdClient.getSearchResults(searchId);
       if (searchState.responses && searchState.responses.length > 0) {
-        files = this.flattenSearchResponses(searchState.responses);
-        if (files.length > 0) {
-          break;
-        }
+        const snapshot = this.flattenSearchResponses(searchState.responses);
+        // The first peer response is not necessarily the closest match.
+        // Retain the last nonempty snapshot within the existing polling budget.
+        if (snapshot.length > 0) files = snapshot;
       }
       if (searchState.isComplete || searchState.state === "Completed") {
         break;
@@ -776,12 +777,14 @@ export class QueueService {
       return files.map((f: SlskdRawFile) => ({
         ...f,
         filename: (f.Filename || f.filename || "") as string,
-        bitRate: (f.BitRate || f.bitRate) as number,
-        size: (f.Size || f.size) as number,
+        bitRate: (f.BitRate ?? f.bitRate) as number,
+        size: (f.Size ?? f.size) as number,
         username: (r.Username || r.username || "") as string,
-        speed: (r.UploadSpeed || r.uploadSpeed) as number,
-        slotsFree: (r.HasFreeUploadSlot || r.hasFreeSlots) as boolean,
-        queueLength: (r.QueueLength || r.queueLength) as number,
+        speed: (r.UploadSpeed ?? r.uploadSpeed) as number,
+        slotsFree: (r.hasFreeUploadSlot ??
+          r.HasFreeUploadSlot ??
+          r.hasFreeSlots) as boolean,
+        queueLength: (r.QueueLength ?? r.queueLength) as number,
       }));
     });
   }

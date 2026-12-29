@@ -8,7 +8,7 @@ import {
   type Mock,
 } from "vitest";
 import { QueueService, formatPriorityToExtensions } from "./QueueService";
-import { app } from "electron";
+import { app, net } from "electron";
 import {
   existsSync,
   mkdirSync,
@@ -21,7 +21,7 @@ import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { TracksArraySchema, TrackSchema } from "../../shared/schemas";
 import { DownloadItem, SlskdFile, Track } from "../../shared/types";
-import type { SlskdClient } from "./SlskdClient";
+import { SlskdClient } from "./SlskdClient";
 import type { PreferencesService } from "./PreferencesService";
 import type { QueuePersistence } from "./QueuePersistence";
 
@@ -36,6 +36,7 @@ vi.mock("electron", () => ({
       },
     ]),
   },
+  net: { fetch: vi.fn() },
   app: {
     getPath: vi.fn().mockReturnValue("/mock/downloads"),
     setPath: vi.fn(),
@@ -783,6 +784,170 @@ describe("Queue Compatibility & IPC Schema Validation", () => {
         const cached = await queueService.searchSources(track.id);
         expect(cached.files).toEqual(result.files);
         expect(mockSlskdClient.search).toHaveBeenCalledTimes(1);
+      });
+
+      it("ranks asynchronous synthetic peer snapshots via the real REST adapter and respects peer metadata", async () => {
+        const track: Track = {
+          id: "synthetic-streamed",
+          name: "Luz de Cristál",
+          artists: [{ name: "Éloïse Núñez" }],
+          album: { name: "Glass Planet" },
+          duration_ms: 200000,
+        };
+        const client = new SlskdClient();
+        client.configure(42123, "fixture-only-key");
+        const service = new QueueService(
+          client,
+          mockPreferencesService as unknown as PreferencesService,
+        );
+        internals(service).queue.set(track.id, {
+          id: track.id,
+          track,
+          status: "failed",
+          progress: 0,
+        });
+        const folded = {
+          username: "fixture-folded",
+          uploadSpeed: 0,
+          hasFreeUploadSlot: false,
+          queueLength: 0,
+          files: [
+            {
+              filename: "eloise nunez - luz de cristal.flac",
+              bitRate: 0,
+              size: 123,
+            },
+          ],
+          lockedFiles: [{ filename: "locked.flac", bitRate: 1411, size: 456 }],
+        };
+        const native = {
+          Username: "fixture-native",
+          UploadSpeed: 1234,
+          HasFreeUploadSlot: true,
+          QueueLength: 0,
+          Files: [
+            {
+              Filename: "Éloïse Núñez - Luz de Cristál.flac",
+              BitRate: 0,
+              Size: 456,
+            },
+          ],
+        };
+        const fixture = [
+          { id: "fixture-search" },
+          { id: "fixture-search", isComplete: false, responses: [folded] },
+          { id: "fixture-search", isComplete: false, responses: [] },
+          {
+            id: "fixture-search",
+            isComplete: true,
+            responses: [folded, native],
+          },
+        ];
+        const fetch = vi.mocked(net.fetch);
+        for (const body of fixture)
+          fetch.mockResolvedValueOnce({
+            ok: true,
+            json: async () => body,
+          } as Response);
+        const resultPromise = service.searchSources(
+          track.id,
+          "a synthetic metadata query",
+        );
+        await vi.advanceTimersByTimeAsync(1000);
+        const result = await resultPromise;
+        expect(result.query).toBe("a synthetic metadata query");
+        expect(result.files.map((f) => f.username)).toEqual([
+          "fixture-native",
+          "fixture-folded",
+        ]);
+        expect(result.files[0]).toMatchObject({
+          slotsFree: true,
+          speed: 1234,
+          queueLength: 0,
+          bitRate: 0,
+        });
+        expect(result.files[1]).toMatchObject({
+          slotsFree: false,
+          speed: 0,
+          queueLength: 0,
+          bitRate: 0,
+        });
+        expect(
+          fetch.mock.calls.map(([url, init]) => [url, init?.method]),
+        ).toEqual([
+          ["http://127.0.0.1:42123/api/v0/searches", "POST"],
+          ...Array.from({ length: 3 }, () => [
+            "http://127.0.0.1:42123/api/v0/searches/fixture-search",
+            "GET",
+          ]),
+        ]);
+        expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+          searchText: "a synthetic metadata query",
+        });
+      });
+
+      it("preserves the last nonempty manual snapshot if a terminal snapshot omits its rows", async () => {
+        const track: Track = {
+          id: "synthetic-sparse",
+          name: "Synthetic Title",
+          artists: [{ name: "Fixture Artist" }],
+          album: { name: "Fixture Album" },
+          duration_ms: 1000,
+        };
+        internals(queueService).queue.set(track.id, {
+          id: track.id,
+          track,
+          status: "failed",
+          progress: 0,
+        });
+        mockSlskdClient.getSearchResults
+          .mockResolvedValueOnce({
+            isComplete: false,
+            responses: [
+              {
+                username: "fixture-peer",
+                files: [
+                  {
+                    filename: "Fixture Artist - Synthetic Title.flac",
+                    size: 123,
+                    bitRate: 0,
+                  },
+                ],
+              },
+            ],
+          })
+          .mockResolvedValueOnce({ isComplete: true, responses: [] });
+        const pending = queueService.searchSources(track.id, "fixture query");
+        await vi.advanceTimersByTimeAsync(500);
+        expect((await pending).files).toHaveLength(1);
+        expect(mockSlskdClient.getSearchResults).toHaveBeenCalledTimes(2);
+        expect(mockSlskdClient.download).not.toHaveBeenCalled();
+      });
+
+      it("ends a manual search after the existing polling budget even if the daemon stays pending", async () => {
+        const track: Track = {
+          id: "synthetic-timeout",
+          name: "Fixture",
+          artists: [{ name: "Synthetic" }],
+          album: { name: "Test" },
+          duration_ms: 1000,
+        };
+        internals(queueService).queue.set(track.id, {
+          id: track.id,
+          track,
+          status: "failed",
+          progress: 0,
+        });
+        mockSlskdClient.getSearchResults.mockResolvedValue({
+          isComplete: false,
+          responses: [],
+        });
+        const pending = queueService.searchSources(track.id, "fixture query");
+        await vi.advanceTimersByTimeAsync(4500);
+        expect((await pending).files).toEqual([]);
+        expect(mockSlskdClient.getSearchResults).toHaveBeenCalledTimes(10);
+        expect(mockSlskdClient.search).toHaveBeenCalledTimes(1);
+        expect(mockSlskdClient.download).not.toHaveBeenCalled();
       });
 
       it("selectSource immediately binds track to chosen peer and initiates download", async () => {
