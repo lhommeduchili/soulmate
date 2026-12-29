@@ -18,6 +18,7 @@ protocols:
 
 # Mac Configuration
 mac:
+  minimumSystemVersion: "13.0"
   icon: build/icon.icns
   extendInfo:
     CFBundleName: soulmate
@@ -64,11 +65,7 @@ linux:
     - target: AppImage
       arch:
         - x64
-  category: Audio
+  category: "Audio;Network;"
   extraResources:
     - from: "resources/linux-x64/slskd"
       to: "slskd"
-  desktop:
-    Name: soulmate
-    Type: Application
-    Categories: Audio;Network;

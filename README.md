@@ -4,7 +4,7 @@ a zero-configuration desktop application for djs and audiophiles to download los
 
 ## install (macos)
 
-install the latest release on macos (apple silicon or intel) in one command:
+install the latest release on macos (apple silicon or intel) in one command. builds using electron 45 require macos 13 (ventura) or later; older intel macs that cannot upgrade should retain their existing installation:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | bash
@@ -44,7 +44,7 @@ for manual installers (`.dmg`, `.zip`, windows `.exe`, linux `.AppImage`), see [
 
 prerequisites:
 
-- node.js (v20+)
+- node.js (v24 lts or v26)
 
 ```bash
 # clone repository

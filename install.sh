@@ -139,6 +139,25 @@ ditto -xk "$ZIP_PATH" "$EXTRACT_DIR"
 EXTRACTED_APP="$(find "$EXTRACT_DIR" -maxdepth 2 -name "${APP_NAME}.app" -type d | head -n1 || true)"
 [ -n "$EXTRACTED_APP" ] || fail "could not locate ${APP_NAME}.app inside ${ASSET_NAME}"
 
+# Check the exact downloaded bundle before closing or replacing the installed app.
+MIN_OS="$(/usr/libexec/PlistBuddy -c "Print LSMinimumSystemVersion" "${EXTRACTED_APP}/Contents/Info.plist" 2>/dev/null || true)"
+if [ -n "$MIN_OS" ]; then
+  CURRENT_OS="$(sw_vers -productVersion)"
+  if ! awk -v current="$CURRENT_OS" -v required="$MIN_OS" 'BEGIN {
+    if (current !~ /^[0-9]+([.][0-9]+){0,2}$/ || required !~ /^[0-9]+([.][0-9]+){0,2}$/) exit 2
+    split(current, a, "."); split(required, b, ".");
+    for (i = 1; i <= 3; i++) {
+      if (a[i]+0 > b[i]+0) exit 0;
+      if (a[i]+0 < b[i]+0) exit 1;
+    }
+    exit 0;
+  }'; then
+    fail "${TAG_NAME} requires macOS ${MIN_OS} or later (detected ${CURRENT_OS}); existing installation unchanged"
+  fi
+else
+  fail "downloaded bundle does not declare a minimum macOS version; existing installation unchanged"
+fi
+
 # 9. Gracefully quit running instance if open
 if pgrep -x "$APP_NAME" >/dev/null 2>&1; then
   info "closing running ${APP_NAME} instance..."
