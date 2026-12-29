@@ -4,7 +4,7 @@ a zero-configuration desktop application for djs and audiophiles to download los
 
 ## install (macos)
 
-install the latest release on macos (apple silicon or intel) in one command. builds using electron 45 require macos 13 (ventura) or later; older intel macs that cannot upgrade should retain their existing installation:
+install the latest release on macos (apple silicon or intel) in one command. builds using electron 45 require macos 13 (ventura) or later; older intel macs cannot install v2.2.0; archived releases are not recommended for continued online use:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | bash
@@ -16,7 +16,7 @@ optional environment variables:
 
 ```bash
 # pin a specific release version
-curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | SOULMATE_VERSION=v2.1.6 bash
+curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | SOULMATE_VERSION=v2.2.0 bash
 
 # install into a custom applications directory
 curl -fsSL https://raw.githubusercontent.com/lhommeduchili/soulmate/main/install.sh | SOULMATE_INSTALL_DIR="$HOME/Applications" bash
