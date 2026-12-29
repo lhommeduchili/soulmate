@@ -26,9 +26,6 @@ jobs:
     runs-on: macos-latest
     env:
       VITE_SPOTIFY_CLIENT_ID: ${{ secrets.VITE_SPOTIFY_CLIENT_ID }}
-    strategy:
-      matrix:
-        arch: [x64, arm64]
     steps:
       - uses: actions/checkout@v4
 
@@ -42,28 +39,35 @@ jobs:
       - name: download slskd binaries
         run: npm run binaries:download
 
-      - name: build macOS (${{ matrix.arch }})
-        run: npm run build && npx electron-builder --mac --${{ matrix.arch }} --publish never
+      # Both architectures are explicit in electron-builder.yml; one job builds
+      # them once, preventing duplicate assets with the same release filenames.
+      - name: build macOS (arm64 and x64)
+        run: npm run build && npx electron-builder --mac --arm64 --x64 --publish never
         env:
           # Tier 2 notarization (optional — only if secrets are configured)
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
-      - name: verify macOS app signature before publication
+      - name: verify both macOS signatures and architectures before publication
         shell: bash
         run: |
-          app_count=0
-          while IFS= read -r -d '' app_path; do
+          verify_app() {
+            local app_path="$1" expected_arch="$2" executable
+            test -d "$app_path"
             codesign --verify --deep --strict "$app_path"
-            app_count=$((app_count + 1))
-          done < <(find dist -type d -name 'soulmate.app' -prune -print0)
-          test "$app_count" -eq 1
+            executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app_path/Contents/Info.plist")
+            lipo -verify_arch "$expected_arch" "$app_path/Contents/MacOS/$executable"
+            lipo -verify_arch "$expected_arch" "$app_path/Contents/Resources/slskd"
+            echo "Verified signature and executable/daemon architecture: $app_path ($expected_arch)"
+          }
+          verify_app 'dist/mac/soulmate.app' x86_64
+          verify_app 'dist/mac-arm64/soulmate.app' arm64
 
       - name: upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: mac-${{ matrix.arch }}
+          name: mac-both
           path: |
             dist/*.dmg
             dist/*.zip

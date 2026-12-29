@@ -406,7 +406,7 @@ export function SettingsModal({ isOpen, onClose }: Props): JSX.Element | null {
                   soulmate{" "}
                   {updateStatus?.version
                     ? `v${updateStatus.version}`
-                    : "v2.1.4"}
+                    : "v2.1.5"}
                 </span>
                 <span className="text-[10px] font-mono text-app-text-dim lowercase">
                   {updateStatus?.status === "downloaded"

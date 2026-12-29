@@ -91,13 +91,18 @@ async function main(): Promise<void> {
       await downloadFile(url, downloadPath);
 
       console.log(`[Binaries] Extracting ${plat.name}...`);
-      try {
-        execFileSync("unzip", ["-o", downloadPath, "-d", platformDir], {
-          stdio: "inherit",
-        });
-      } catch (e) {
-        console.error("Error unzipping. Ensure unzip is available.", e);
-        process.exit(1);
+      // Windows ships bsdtar, which extracts ZIP without a dependency on unzip.
+      // Use separate argv elements; filenames and paths never enter a shell.
+      const windows = process.platform === "win32";
+      execFileSync(
+        windows ? "tar.exe" : "unzip",
+        windows
+          ? ["-xf", downloadPath, "-C", platformDir]
+          : ["-o", downloadPath, "-d", platformDir],
+        { stdio: "inherit" },
+      );
+      if (!fs.existsSync(finalBinaryPath)) {
+        throw new Error(`Archive did not contain ${plat.binary}`);
       }
 
       fs.unlinkSync(downloadPath);
@@ -124,10 +129,13 @@ async function main(): Promise<void> {
       console.log(`[Binaries] ${plat.name} ready.`);
     } catch (error) {
       console.error(`[Binaries] Failed to setup ${plat.name}:`, error);
+      throw error;
     }
   }
 
   console.log("[Binaries] All Done.");
 }
 
-void main();
+void main().catch(() => {
+  process.exitCode = 1;
+});
